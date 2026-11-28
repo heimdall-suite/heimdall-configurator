@@ -12,7 +12,7 @@ const OUT_COLUMNS = ['min', 'center', 'max', 'reversed'] as const;
 
 export function OutputsCard({ info, board }: { info: BoardInfo; board: Board }) {
   const i18n = useI18n();
-  const slots = buildSlots(info, board.params);
+  const slots = buildSlots(info, board.params, board.drafts);
   return (
     <Card aria-labelledby="group-outputs">
       <CardHeader>
@@ -35,14 +35,23 @@ export function OutputsCard({ info, board }: { info: BoardInfo; board: Board }) 
           </thead>
           <tbody>
             {slots.map((slot) => (
-              <TableRow key={slot.index} className={slot.passthrough ? 'text-muted-foreground' : undefined}>
+              <TableRow key={slot.index}>
                 <TableHead scope="row" className="text-foreground">
                   {slot.label}
                 </TableHead>
-                <TableCell className="whitespace-nowrap">{sourceLabel(i18n, slot)}</TableCell>
-                {slot.passthrough ? (
-                  <TableCell colSpan={OUT_COLUMNS.length} className="italic">
-                    {i18n.t('outputs.passthrough_note')}
+                <TableCell className="whitespace-nowrap">
+                  {slot.srcParam ? (
+                    <>
+                      <ParamControl param={slot.srcParam} board={board} labelled={false} />
+                      <ParamMessage param={slot.srcParam} board={board} />
+                    </>
+                  ) : (
+                    sourceLabel(i18n, slot)
+                  )}
+                </TableCell>
+                {slot.kind !== 'function' ? (
+                  <TableCell colSpan={OUT_COLUMNS.length} className="text-muted-foreground italic">
+                    {i18n.t(slot.kind === 'off' ? 'outputs.off_note' : 'outputs.passthrough_note')}
                   </TableCell>
                 ) : (
                   slot.fields.map((p) => (

@@ -3,12 +3,12 @@
 // firmware's `cfg params` metadata, and the board has the final say.
 import type { BoardInfo, Param, ParamValue, SetReply } from './types.ts';
 
-const OUT_RE = /^out(\d+)\.(min|center|max|reversed)$/;
+const OUT_RE = /^out(\d+)\.(min|center|max|reversed|src)$/;
 const UINT32_MAX = 4294967295;
 
 // Display order of groups. Params with an unknown prefix land in `other`,
 // so new firmware params show up without a configurator update.
-export const GROUP_ORDER = ['servo', 'input', 'telemetry', 'gps', 'mag', 'other'] as const;
+export const GROUP_ORDER = ['servo', 'pitch', 'input', 'telemetry', 'gps', 'mag', 'other'] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 export function groupOf(name: string): GroupId | 'outputs' {
@@ -25,26 +25,51 @@ export function fieldKey(name: string): string {
   return m ? `out.${m[2]}` : name;
 }
 
+// `out<N>.src` values (helm#72): 0 = off, 1..16 = passthrough CHn, 32+ = a function.
+export const SRC_FUNCTIONS: Record<number, string> = { 32: 'pitch' };
+
+export type SourceKind = 'off' | 'channel' | 'function';
+
+// What drives a slot, as `cfg info` names it: "off", "ch<N>" or a function name.
+export function srcName(value: number): string {
+  if (value === 0) return 'off';
+  if (value >= 1 && value <= 16) return `ch${value}`;
+  return SRC_FUNCTIONS[value] ?? `fn${value}`;
+}
+
+export function sourceKind(src: string): SourceKind {
+  if (src === 'off') return 'off';
+  return /^ch\d+$/.test(src) ? 'channel' : 'function';
+}
+
 export interface Slot {
   index: number;
   label: string;
-  src: string;
-  passthrough: boolean;
+  src: string; // "off" | "ch<N>" | a function name
+  kind: SourceKind;
   channel: number | null;
-  fields: Param[];
+  srcParam: Param | null; // out<N>.src, on firmware with configurable mapping
+  fields: Param[]; // min/center/max/reversed
 }
 
 // Output slots that physically exist on this board, with their params.
-export function buildSlots(info: BoardInfo, params: Param[]): Slot[] {
+// With configurable mapping (helm#72) the source comes from `out<N>.src`;
+// pass the user's unsaved choices in `drafts` so the row follows the
+// dropdown at once. Older firmware only reports it in `cfg info`.
+export function buildSlots(info: BoardInfo, params: Param[], drafts: Record<string, string> = {}): Slot[] {
   const byName = new Map(params.map((p) => [p.name, p]));
   return info.slots.slice(0, info.servos).map((slot) => {
-    const passthrough = /^ch\d+$/.test(slot.src);
+    const srcParam = byName.get(`out${slot.i}.src`) ?? null;
+    const raw = srcParam ? (drafts[srcParam.name] ?? String(srcParam.value)) : null;
+    const src = raw !== null && /^\d+$/.test(raw) ? srcName(Number(raw)) : slot.src;
+    const kind = sourceKind(src);
     return {
       index: slot.i,
       label: slot.label,
-      src: slot.src,
-      passthrough,
-      channel: passthrough ? Number(slot.src.slice(2)) : null,
+      src,
+      kind,
+      channel: kind === 'channel' ? Number(src.slice(2)) : null,
+      srcParam,
       fields: (['min', 'center', 'max', 'reversed'] as const)
         .map((f) => byName.get(`out${slot.i}.${f}`))
         .filter((p): p is Param => Boolean(p)),

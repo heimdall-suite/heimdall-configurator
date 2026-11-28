@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CfgClient } from '../src/lib/cfg.ts';
-import { buildGroups, buildSlots, fieldKey, groupOf, needsReboot, portOptions, writeEdits } from '../src/lib/model.ts';
+import { buildGroups, buildSlots, fieldKey, groupOf, needsReboot, portOptions, sourceKind, srcName, writeEdits } from '../src/lib/model.ts';
 import { SimBoard, fixtureInfo, fixtureParams } from './sim.ts';
 import type { Param, ReplyStatus, SetReply } from '../src/lib/types.ts';
 
@@ -26,15 +26,41 @@ test('buildSlots follows cfg info: count, labels, passthrough vs function', () =
   const slots = buildSlots(fixtureInfo, fixtureParams);
   assert.equal(slots.length, 8);
   assert.deepEqual(slots.map((s) => s.label), ['S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10']);
-  assert.equal(slots[0].passthrough, true);
+  assert.equal(slots[0].kind, 'channel');
   assert.equal(slots[0].channel, 1);
-  assert.equal(slots[1].passthrough, false);
+  assert.equal(slots[0].srcParam, null); // fixture predates helm#72: source comes from cfg info
+  assert.equal(slots[1].kind, 'function');
   assert.equal(slots[1].src, 'pitch');
   assert.deepEqual(slots[1].fields.map((p) => p.name), ['out1.min', 'out1.center', 'out1.max', 'out1.reversed']);
 
   // afroflight32 has 6 outputs: the param table still has 8, info decides
   const six = buildSlots({ ...fixtureInfo, servos: 6 }, fixtureParams);
   assert.equal(six.length, 6);
+});
+
+test('buildSlots reads out<N>.src (helm#72) and follows unsaved drafts', () => {
+  const src = (i: number, value: number): Param => ({
+    t: 'param', name: `out${i}.src`, kind: 'enum', value, default: value, apply: 'reboot',
+    choices: [[0, 'off'], [1, 'CH1'], [32, 'Pitch']],
+  });
+  const params = [...fixtureParams, src(0, 32), src(1, 0), src(2, 5)];
+  const slots = buildSlots(fixtureInfo, params);
+  assert.deepEqual(slots.slice(0, 3).map((s) => [s.src, s.kind]), [['pitch', 'function'], ['off', 'off'], ['ch5', 'channel']]);
+  assert.equal(slots[0].srcParam?.name, 'out0.src');
+
+  const drafted = buildSlots(fixtureInfo, params, { 'out1.src': '1' });
+  assert.deepEqual([drafted[1].src, drafted[1].kind, drafted[1].channel], ['ch1', 'channel', 1]);
+});
+
+test('srcName / sourceKind', () => {
+  assert.deepEqual([0, 1, 16, 32, 33].map(srcName), ['off', 'ch1', 'ch16', 'pitch', 'fn33']);
+  assert.deepEqual(['off', 'ch3', 'pitch'].map(sourceKind), ['off', 'channel', 'function']);
+});
+
+test('pitch.* routing params get their own group', () => {
+  assert.equal(groupOf('pitch.mode.ch'), 'pitch');
+  assert.equal(groupOf('out3.src'), 'outputs');
+  assert.equal(fieldKey('out3.src'), 'out.src');
 });
 
 test('buildGroups hides hidden params unless asked', () => {

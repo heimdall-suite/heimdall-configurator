@@ -1,5 +1,5 @@
 // Localized labels for things the firmware names in English.
-import { fieldKey, type Slot } from '@/lib/model.ts';
+import { fieldKey, srcName, type Slot } from '@/lib/model.ts';
 import type { Translator } from '@/lib/i18n.ts';
 import type { Param, SetReply } from '@/lib/types.ts';
 
@@ -22,6 +22,13 @@ export function choiceLabel(i18n: Translator, p: Param, value: number, fwLabel: 
   const own = `choice.${p.name}.${value}`;
   if (i18n.has(own)) return i18n.t(own);
   if (p.name.endsWith('.source')) return i18n.t(`choice.source.${value}`, {}, fwLabel);
+  // Routing (helm#72): `out<N>.src` and function-input `<fn>.<input>.ch`.
+  const isSrc = /^out\d+\.src$/.test(p.name);
+  if (isSrc || p.name.endsWith('.ch')) {
+    if (value === 0) return i18n.t(isSrc ? 'src.off' : 'src.none');
+    if (value >= 1 && value <= 16) return i18n.t('src.channel', { n: value });
+    return i18n.t(`src.function.${srcName(value)}`, {}, fwLabel);
+  }
   return fwLabel;
 }
 
@@ -30,7 +37,8 @@ export function portLabel(i18n: Translator, letter: string): string {
 }
 
 export function sourceLabel(i18n: Translator, slot: Slot): string {
-  return slot.passthrough
+  if (slot.kind === 'off') return i18n.t('src.off');
+  return slot.kind === 'channel'
     ? i18n.t('src.channel', { n: slot.channel ?? '?' })
     : i18n.t(`src.function.${slot.src}`, {}, slot.src);
 }
