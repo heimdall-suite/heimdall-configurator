@@ -58,6 +58,9 @@ npm test
 npm run build      # typecheck + production build into dist/
 ```
 
+In VS Code, open this folder and press F5: it starts the dev server, opens
+Chrome (or Edge, pick it under Run and Debug) and stops the server afterwards.
+
 CI runs typecheck, tests and build on every PR, and deploys `main` to GitHub
 Pages.
 
