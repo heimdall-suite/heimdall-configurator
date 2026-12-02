@@ -1,0 +1,1 @@
+{"t":"info","proto":1,"board":"matek_h743","fw":"9df7d29","servos":8,"uart":"abcdefg","i2c":"hi","slots":[{"i":0,"label":"S3","src":"ch1"},{"i":1,"label":"S4","src":"pitch"},{"i":2,"label":"S5","src":"ch3"},{"i":3,"label":"S6","src":"ch4"},{"i":4,"label":"S7","src":"ch5"},{"i":5,"label":"S8","src":"ch6"},{"i":6,"label":"S9","src":"ch7"},{"i":7,"label":"S10","src":"ch8"}]}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#0f172a"/>
+  <!-- a ship's helm: rim, hub and spokes -->
+  <g fill="none" stroke="#5b8def" stroke-width="4" stroke-linecap="round">
+    <circle cx="32" cy="32" r="15"/>
+    <path d="M32 9v14M32 41v14M9 32h14M41 32h14M15.7 15.7l9.9 9.9M38.4 38.4l9.9 9.9M48.3 15.7l-9.9 9.9M25.6 38.4l-9.9 9.9"/>
+  </g>
+  <circle cx="32" cy="32" r="5" fill="#5b8def"/>
+</svg>

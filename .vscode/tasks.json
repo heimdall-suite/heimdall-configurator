@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // strictPort: launch.json opens 5173, so fail rather than drift to another port.
+      "label": "vite dev",
+      "type": "shell",
+      "command": "npm run dev -- --port 5173 --strictPort",
+      "options": { "env": { "NO_COLOR": "1" } },
+      "isBackground": true,
+      // Tells VS Code when the server is up, so the browser opens after that.
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^__never__(.*)$", "message": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "> vite",
+          "endsPattern": "Local: +http"
+        }
+      }
+    },
+    {
+      "label": "stop vite dev",
+      "command": "${input:terminateVite}",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "terminateVite",
+      "type": "command",
+      "command": "workbench.action.tasks.terminate",
+      "args": "vite dev"
+    }
+  ]
+}
