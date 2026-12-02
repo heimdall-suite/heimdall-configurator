@@ -3,17 +3,34 @@ import { useI18n } from '@/i18n/context.tsx';
 import { LOCALES, isLocale } from '@/lib/i18n.ts';
 import { buildGroups } from '@/lib/model.ts';
 import { serialSupported } from '@/lib/serial.ts';
+import { cn } from '@/lib/utils.ts';
 import { useBoard, type Board } from '@/hooks/useBoard.ts';
+import { useLive, usePageVisible } from '@/hooks/useLive.ts';
 import { Button } from './components/ui/button.tsx';
 import { Checkbox, NativeSelect } from './components/ui/form.tsx';
 import { Alert } from './components/ui/misc.tsx';
 import { GroupCard, OutputsCard } from './components/Sections.tsx';
+import { LivePage } from './components/Live.tsx';
 
 export function App() {
   const i18n = useI18n();
   const board = useBoard();
   const [showHidden, setShowHidden] = useState(false);
+  const [tab, setTab] = useState<Tab>('settings');
   const supported = serialSupported();
+  const hasLive = (board.info?.stream?.length ?? 0) > 0;
+  const view: Tab = hasLive ? tab : 'settings'; // older firmware: no Live page
+  const visible = usePageVisible();
+  const live = useLive(board, view === 'live' && visible);
+
+  // `npm run dev` only: ?sim connects to the simulated board, ?sim=live also opens the Live page.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const sim = new URLSearchParams(location.search).get('sim');
+    if (sim === null) return;
+    if (sim === 'live') setTab('live');
+    void board.connectSim();
+  }, []);
 
   // Warn before leaving with unsaved edits.
   useEffect(() => {
@@ -24,11 +41,11 @@ export function App() {
   }, [board.dirtyCount]);
 
   return (
-    <div className="min-h-dvh pb-32 sm:pb-20">
+    <div className={cn('min-h-dvh', view === 'settings' && board.info ? 'pb-32 sm:pb-20' : 'pb-8')}>
       <Header board={board} supported={supported} />
       <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-4">
         <Notices board={board} />
-        {!supported ? (
+        {!supported && !board.info ? (
           <Empty>{i18n.t('browser.unsupported')}</Empty>
         ) : !board.info ? (
           <Empty>{i18n.t('conn.hint')}</Empty>
@@ -36,19 +53,71 @@ export function App() {
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Identity board={board} />
-              <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Checkbox checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
-                {i18n.t('settings.show_hidden')}
-              </label>
+              {view === 'settings' && (
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Checkbox checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+                  {i18n.t('settings.show_hidden')}
+                </label>
+              )}
             </div>
-            <OutputsCard info={board.info} board={board} />
-            {buildGroups(board.params, { showHidden }).map((g) => (
-              <GroupCard key={g.id} group={g} board={board} />
-            ))}
+            {hasLive && <Tabs value={view} onChange={setTab} />}
+            {view === 'live' ? (
+              <div id="panel-live" role="tabpanel" aria-labelledby="tab-live" className="flex flex-col gap-4">
+                <LivePage board={board} live={live} />
+              </div>
+            ) : (
+              <div
+                id="panel-settings"
+                role={hasLive ? 'tabpanel' : undefined}
+                aria-labelledby={hasLive ? 'tab-settings' : undefined}
+                className="flex flex-col gap-4"
+              >
+                <OutputsCard info={board.info} board={board} />
+                {buildGroups(board.params, { showHidden }).map((g) => (
+                  <GroupCard key={g.id} group={g} board={board} />
+                ))}
+              </div>
+            )}
           </>
         )}
       </main>
-      {board.info && <ActionBar board={board} />}
+      {board.info && view === 'settings' && <ActionBar board={board} />}
+    </div>
+  );
+}
+
+type Tab = 'settings' | 'live';
+const TABS: Tab[] = ['settings', 'live'];
+
+function Tabs({ value, onChange }: { value: Tab; onChange: (t: Tab) => void }) {
+  const i18n = useI18n();
+  // Arrow keys move between tabs (WAI-ARIA tabs pattern).
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const next = TABS[(TABS.indexOf(value) + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+    onChange(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
+  return (
+    <div role="tablist" aria-label={i18n.t('tab.label')} className="flex gap-1 border-b" onKeyDown={onKeyDown}>
+      {TABS.map((t) => (
+        <button
+          key={t}
+          id={`tab-${t}`}
+          type="button"
+          role="tab"
+          aria-selected={value === t}
+          aria-controls={`panel-${t}`}
+          tabIndex={value === t ? 0 : -1}
+          onClick={() => onChange(t)}
+          className={cn(
+            '-mb-px border-b-2 px-3 py-2 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            value === t ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {i18n.t(`tab.${t}`)}
+        </button>
+      ))}
     </div>
   );
 }
@@ -80,6 +149,11 @@ function Header({ board, supported }: { board: Board; supported: boolean }) {
               </option>
             ))}
           </NativeSelect>
+          {import.meta.env.DEV && !connected && (
+            <Button variant="outline" disabled={busy} onClick={() => void board.connectSim()}>
+              {i18n.t('conn.simulator')}
+            </Button>
+          )}
           <Button
             variant={connected ? 'outline' : 'default'}
             disabled={!supported || busy || board.writing}

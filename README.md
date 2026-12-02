@@ -14,6 +14,12 @@ show the board's identity, edit its settings and write them, with the board's
 own accept/reject reason per field, and a reboot when a setting needs one.
 English and Swedish.
 
+**Live page** (#4, in progress): receiver channels, output pulses, and
+telemetry/diagnostics cards (battery, GPS, temperatures, ...) built from the
+board's own field catalogue. It appears only for firmware that can stream
+([heimdall-helm#71](https://github.com/heimdall-suite/heimdall-helm/issues/71),
+not written yet), so for now it runs against the simulated board.
+
 It talks to helm's machine interface, `cfg`
 ([heimdall-helm `.docs/cli.md`](https://github.com/heimdall-suite/heimdall-helm/blob/main/.docs/cli.md#machine-interface-cfg)),
 protocol version 1.
@@ -23,7 +29,9 @@ protocol version 1.
 - **Validation lives in the firmware.** The UI renders the kinds, ranges,
   units and choices the board reports, and shows the board's `status`/`code`
   for every write. No limits are duplicated here, so new params show up
-  without a configurator update.
+  without a configurator update. Live values work the same way: `cfg fields`
+  lists each value's group, unit and decimals, and the Live page lays out
+  whatever the board lists.
 - **Writes are explicit** (a "Write to board" button), because every write
   erases a flash page on the board.
 - **i18n by code.** The board sends English names and short codes (`range`,
@@ -41,11 +49,12 @@ protocol version 1.
 
 | Path | What |
 |---|---|
-| `src/lib/` | Framework-free core: `cfg.ts` (protocol client), `serial.ts` (Web Serial), `model.ts` (grouping, drafts, write ordering), `i18n.ts` |
-| `src/hooks/useBoard.ts` | Connect, load, write, reboot/reconnect |
+| `src/lib/` | Framework-free core: `cfg.ts` (protocol client), `serial.ts` (Web Serial), `model.ts` (grouping, drafts, write ordering), `live.ts` (stream session, live formatting), `i18n.ts` |
+| `src/hooks/` | `useBoard.ts`: connect, load, write, reboot/reconnect. `useLive.ts`: stream while the Live page is shown |
 | `src/components/` | Screens; `ui/` holds the copied shadcn components |
+| `src/dev/` | The simulated board (`sim.ts`), used by the tests and by `npm run dev`; not in the production build |
 | `src/i18n/` | `en.ts`, `sv.ts` |
-| `test/` | `node:test` suites against a simulated board (`sim.ts`) built from fixtures captured off a real matek_h743 |
+| `test/` | `node:test` suites against the simulated board, loaded with fixtures captured off a real matek_h743 |
 
 ## Develop
 
@@ -61,13 +70,20 @@ npm run build      # typecheck + production build into dist/
 In VS Code, open this folder and press F5: it starts the dev server, opens
 Chrome (or Edge, pick it under Run and Debug) and stops the server afterwards.
 
+No board at hand? In dev, **Simulated board** in the header connects to a
+simulated helm with live data (sweeping sticks, a GPS that gets its fix after
+a few seconds, a failed baro chip, and now and then failsafe and a lost
+link). `?sim` in the URL connects at load, and `?sim=live` also opens the
+Live page.
+
 CI runs typecheck, tests and build on every PR, and deploys `main` to GitHub
 Pages.
 
 ## Roadmap
 
-1. **v1, param editor** (this).
-2. Live views: RX channels, output values, GPS, link and system stats, over
-   `cfg stream` ([heimdall-helm#71](https://github.com/heimdall-suite/heimdall-helm/issues/71)).
+1. **v1, param editor** (done).
+2. **Live page** (#4): receiver channels, output pulses, telemetry and
+   diagnostics over `cfg stream` ([heimdall-helm#71](https://github.com/heimdall-suite/heimdall-helm/issues/71)).
+   Built against the simulator; waiting on the firmware.
 3. Firmware flashing from the browser (WebUSB DFU on matek_h743).
 4. Web Bluetooth for `heimdall-module`.

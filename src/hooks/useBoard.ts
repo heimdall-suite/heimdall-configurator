@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { CfgClient, CfgError, SUPPORTED_PROTO } from '@/lib/cfg.ts';
 import { WebSerialTransport } from '@/lib/serial.ts';
 import { draftValue, isDirty, isValidDraft, needsReboot, writeEdits, type Edit } from '@/lib/model.ts';
-import type { BoardInfo, Param, SetReply } from '@/lib/types.ts';
+import type { BoardInfo, Connectable, Param, SetReply } from '@/lib/types.ts';
 import type { Args } from '@/lib/i18n.ts';
 import { sleep } from '@/lib/utils.ts';
 
@@ -16,7 +16,7 @@ export interface Notice {
 }
 
 interface Connection {
-  transport: WebSerialTransport;
+  transport: Connectable;
   client: CfgClient;
 }
 
@@ -105,10 +105,9 @@ export function useBoard() {
     setReplies({});
   }
 
-  async function openPort(port: SerialPort): Promise<boolean> {
+  async function openTransport(transport: Connectable): Promise<boolean> {
     setStatus('connecting');
     setNotice(null);
-    const transport = new WebSerialTransport(port);
     try {
       await transport.open();
     } catch {
@@ -153,7 +152,14 @@ export function useBoard() {
     } catch {
       return; // picker cancelled
     }
-    await openPort(port);
+    await openTransport(new WebSerialTransport(port));
+  }
+
+  // `npm run dev` only: a simulated board with live data, no hardware needed.
+  async function connectSim() {
+    if (!import.meta.env.DEV) return;
+    const { createDevBoard } = await import('@/dev/devBoard.ts');
+    await openTransport(createDevBoard());
   }
 
   async function disconnect() {
@@ -212,21 +218,21 @@ export function useBoard() {
     if (!c || status === 'rebooting') return;
     setStatus('rebooting');
     setNotice(null);
-    const usb = c.transport.port.getInfo();
+    const usb = c.transport instanceof WebSerialTransport ? c.transport.port.getInfo() : null;
     const closed = new Promise<void>((resolve) => (rebootWait.current = resolve));
     let ok = false;
     try {
       await c.client.reboot();
       const portWentAway = await Promise.race([closed.then(() => true), sleep(2500).then(() => false)]);
       rebootWait.current = null;
-      if (portWentAway) {
+      if (portWentAway && usb) {
         // matek_h743: native USB re-enumerates.
         conn.current = null;
         await c.transport.close();
         const port = await waitForPort(usb, 15000);
         if (port) {
           await sleep(300);
-          ok = await openPort(port);
+          ok = await openTransport(new WebSerialTransport(port));
         }
       } else {
         // afroflight32: the USB-serial chip stays connected while the board resets behind it.
@@ -272,7 +278,9 @@ export function useBoard() {
     writing,
     dirtyCount,
     invalidCount,
+    client: () => conn.current?.client ?? null,
     connect,
+    connectSim,
     disconnect,
     setDraft,
     revert,
