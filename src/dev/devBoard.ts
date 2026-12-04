@@ -18,6 +18,7 @@ export function createDevBoard(): SimBoard {
   const have = new Set(params.map((p) => p.name));
   params.push(...extraParams(info.servos).filter((p) => !have.has(p.name)));
   const board = new SimBoard(info, params, { live: true, realtime: true });
+  board.info.actions = ['imu.calibrate']; // helm#135
   // Show every receiver state now and then: 34 s ok, 3 s failsafe, 3 s silent.
   setInterval(() => {
     const s = (performance.now() / 1000) % 40;

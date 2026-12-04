@@ -1,13 +1,13 @@
 // Client for heimdall-helm's machine interface (`cfg`).
 // The transport only moves text; this turns it into request/response calls,
 // one request in flight at a time (the board's CLI is single-threaded anyway).
-import type { BoardInfo, CfgMessage, LiveField, Param, ParamValue, SetReply, StreamReply, Transport } from './types.ts';
+import type { ActionReply, BoardInfo, CfgMessage, LiveField, Param, ParamValue, SetReply, StreamReply, Transport } from './types.ts';
 
 export const SUPPORTED_PROTO = 1;
 
 // A `cfg set` erases a flash page before it replies (a few hundred ms on
 // matek_h743), so writes get a generous limit.
-const TIMEOUT_MS = { info: 2000, params: 5000, set: 5000, short: 2000 };
+const TIMEOUT_MS = { info: 2000, params: 5000, set: 5000, short: 2000, action: 6000 }; // action: calibrate blocks ~2-3 s
 
 // Line types the board pushes unasked while a stream runs (helm#71). They
 // never answer a request, so they bypass the request/response pairing.
@@ -148,6 +148,16 @@ export class CfgClient {
   #streamCommand(command: string): Promise<StreamReply> {
     return this.#request(command, TIMEOUT_MS.short, (msg) =>
       msg.t === 'stream' ? { done: msg as unknown as StreamReply } : undefined,
+    );
+  }
+
+  // An action the board lists in `cfg info`'s `actions`, as `<target>.<action>`
+  // (helm#135): `imu.calibrate` sends `cfg imu calibrate`. A refusal is a
+  // normal reply, not an exception.
+  action(id: string): Promise<ActionReply> {
+    const [target, verb] = id.split('.');
+    return this.#request(`cfg ${target} ${verb}`, TIMEOUT_MS.action, (msg) =>
+      msg.t === verb && msg.target === target ? { done: msg as unknown as ActionReply } : undefined,
     );
   }
 

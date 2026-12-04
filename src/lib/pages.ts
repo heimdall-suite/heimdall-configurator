@@ -17,6 +17,7 @@ export interface PageDef {
   outputs?: boolean; // the output slot table
   failsafe?: boolean; // out<N>.fs/fs_value, per output
   stream: string[]; // fast stream groups the page shows (telem comes on every page)
+  actions?: string[]; // board actions it offers, where `cfg info` lists them (imu.calibrate)
 }
 
 const AREAS: readonly PageDef[] = [
@@ -35,7 +36,7 @@ export const DEFAULT_PAGE: PageId = 'outputs';
 const SENSORS: readonly PageDef[] = [
   { id: 'sensor-gps', params: ['gps'], stream: [] },
   { id: 'sensor-mag', params: ['mag'], stream: [] },
-  { id: 'sensor-imu', params: ['imu', 'att'], stream: [] },
+  { id: 'sensor-imu', params: ['imu', 'att'], stream: [], actions: ['imu.calibrate'] },
   { id: 'sensor-baro', params: ['baro'], stream: [] },
 ];
 
@@ -128,6 +129,12 @@ export function visiblePages(
       return pageFieldGroups(p.id, fields).length > 0;
     })
     .map((p) => p.id);
+}
+
+// The actions `page` offers that this board can run.
+export function pageActions(page: PageId, info: BoardInfo): string[] {
+  const has = new Set(info.actions ?? []);
+  return (pageDef(page).actions ?? []).filter((a) => has.has(a));
 }
 
 // Unwritten edits per page, for the nav.
