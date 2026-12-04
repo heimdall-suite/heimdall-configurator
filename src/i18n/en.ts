@@ -203,6 +203,7 @@ const en = {
   'live.rx.ok': 'Receiving',
   'live.rx.failsafe': 'Failsafe (from the receiver)',
   'live.rx.no_frames': 'No frames for {s} s',
+  'live.rx.none': 'No receiver',
   'live.rx.lost': 'Lost frames: {n}',
   'live.use.pitch.mode': 'Pitch mode',
   'live.use.pitch.target': 'Pitch target',

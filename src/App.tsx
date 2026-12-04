@@ -76,9 +76,11 @@ export function App() {
   }, [board.dirtyCount]);
 
   return (
-    <div className={cn('min-h-dvh', board.info ? 'pb-40 sm:pb-28' : 'pb-8')}>
+    // A flex column, so the sticky action bar sits at the bottom of a short page
+    // and takes its own room on a long one, however tall its status row gets.
+    <div className={cn('flex min-h-dvh flex-col', !board.info && 'pb-8')}>
       <Header board={board} supported={supported} />
-      <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-4">
         <Notices board={board} />
         {!supported && !board.info ? (
           <Empty>{i18n.t('browser.unsupported')}</Empty>
@@ -337,7 +339,7 @@ function ActionBar({ board, live }: { board: Board; live: Live }) {
   // write of an older edit behind it would undo that.
   const busy = board.writing || board.acting !== null || board.status !== 'connected';
   return (
-    <footer className="fixed inset-x-0 bottom-0 border-t bg-card/95 backdrop-blur">
+    <footer className="sticky bottom-0 border-t bg-card/95 backdrop-blur">
       <div className="mx-auto max-w-6xl px-4">
         <StatusBar board={board} live={live} />
       </div>

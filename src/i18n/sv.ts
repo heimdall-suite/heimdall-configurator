@@ -202,6 +202,7 @@ const sv: Record<MessageKey, string> = {
   'live.rx.ok': 'Tar emot',
   'live.rx.failsafe': 'Failsafe (från mottagaren)',
   'live.rx.no_frames': 'Inga ramar på {s} s',
+  'live.rx.none': 'Ingen mottagare',
   'live.rx.lost': 'Tappade ramar: {n}',
   'live.use.pitch.mode': 'Pitch-läge',
   'live.use.pitch.target': 'Pitch-mål',

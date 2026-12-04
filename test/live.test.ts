@@ -10,6 +10,7 @@ import {
   isStale,
   rcPercent,
   rxState,
+  uptime,
   type LiveData,
 } from '../src/lib/live.ts';
 import { createTranslator } from '../src/lib/i18n.ts';
@@ -195,6 +196,13 @@ test('rxState tells failsafe from no frames, like diag rx', () => {
   assert.equal(rxState(rc(0, 5)), 'ok');
   assert.equal(rxState(rc(1, 5)), 'failsafe');
   assert.equal(rxState(rc(1, 900)), 'no_frames');
+  // No frame since boot: age keeps pace with the uptime.
+  assert.equal(rxState(rc(1, 9_542_300), 9541), 'none');
+  assert.equal(rxState(rc(1, 9_000), 9541), 'no_frames'); // lost 9 s ago
+  assert.equal(rxState(rc(0, 5), 3), 'ok'); // a frame early on is no frame lost
+  const d = applyStream(EMPTY_LIVE, { t: 'telem', 'sys.up': 9541 }, 1000);
+  assert.equal(uptime(d, 1500), 9541);
+  assert.equal(uptime(d, 5000), null); // stale: frozen, so not to be compared
   assert.equal(rcPercent(172), -100);
   assert.equal(rcPercent(992), 0);
   assert.equal(rcPercent(1811), 100);

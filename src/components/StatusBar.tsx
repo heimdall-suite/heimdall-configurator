@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useI18n } from '@/i18n/context.tsx';
 import type { Board } from '@/hooks/useBoard.ts';
 import type { Live } from '@/hooks/useLive.ts';
-import { formatField, isStale } from '@/lib/live.ts';
+import { formatField, isStale, uptime } from '@/lib/live.ts';
 import { formatDuration, statusFields, unexpectedReset } from '@/lib/status.ts';
 import type { LiveField } from '@/lib/types.ts';
 import { cn } from '@/lib/utils.ts';
@@ -63,7 +63,13 @@ export function StatusBar({ board, live }: { board: Board; live: Live }) {
         {hasRc && (
           <div className="flex items-center gap-1.5">
             <dt className="text-muted-foreground">{i18n.t('status.rx')}</dt>
-            <dd>{rc ? <RxPill rc={rc} /> : <span className="text-muted-foreground">–</span>}</dd>
+            <dd>
+              {rc ? (
+                <RxPill rc={rc} up={uptime(live.data, live.now)} />
+              ) : (
+                <span className="text-muted-foreground">–</span>
+              )}
+            </dd>
           </div>
         )}
       </dl>

@@ -13,6 +13,7 @@ import {
   isStale,
   rcPercent,
   rxState,
+  uptime,
   type FieldGroup,
   type LiveData,
 } from '@/lib/live.ts';
@@ -30,7 +31,14 @@ const US_MID = 1500;
 const US_MAX = 2200;
 
 export function ReceiverLive({ board, live }: { board: Board; live: Live }) {
-  return <ReceiverCard board={board} data={live.data} stale={isStale(live.data, 'rc', live.now)} />;
+  return (
+    <ReceiverCard
+      board={board}
+      data={live.data}
+      up={uptime(live.data, live.now)}
+      stale={isStale(live.data, 'rc', live.now)}
+    />
+  );
 }
 
 export function OutputsLive({ info, board, live }: { info: BoardInfo; board: Board; live: Live }) {
@@ -107,13 +115,13 @@ export function Bar({
   );
 }
 
-function ReceiverCard({ board, data, stale }: { board: Board; data: LiveData; stale: boolean }) {
+function ReceiverCard({ board, data, up, stale }: { board: Board; data: LiveData; up: number | null; stale: boolean }) {
   const i18n = useI18n();
   const rc = data.rc;
   const usedBy = channelUse(board, i18n);
   const status = rc ? (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <RxPill rc={rc} />
+      <RxPill rc={rc} up={up} />
       <span className="text-muted-foreground">{i18n.t('live.rx.lost', { n: i18n.formatNumber(rc.lost) })}</span>
     </div>
   ) : undefined;
@@ -282,16 +290,17 @@ export function FieldRow({ field: f, value }: { field: LiveField; value: number 
 }
 
 // Receiving / failsafe / no frames, as `diag rx` tells them apart.
-export function RxPill({ rc }: { rc: RcFrame }) {
+// `up`: the board's uptime (`sys.up`), to tell no receiver from a lost one.
+export function RxPill({ rc, up }: { rc: RcFrame; up?: number | null }) {
   const i18n = useI18n();
-  const state = rxState(rc);
+  const state = rxState(rc, up);
   return (
     <span
       className={cn(
         'rounded-md px-2 py-0.5 text-xs font-medium',
         state === 'ok' && 'bg-success/15 text-success',
         state === 'failsafe' && 'bg-warning/20 text-foreground',
-        state === 'no_frames' && 'bg-destructive/15 text-destructive',
+        (state === 'no_frames' || state === 'none') && 'bg-destructive/15 text-destructive',
       )}
     >
       {state === 'no_frames'

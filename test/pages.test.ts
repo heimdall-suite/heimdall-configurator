@@ -50,7 +50,7 @@ test('live field groups sit with the settings of the same name, the rest on Tele
   );
 });
 
-test('each page streams its own group plus telem, and only what the board offers', () => {
+test('each page streams its own group, rc for the status bar and telem, only what the board offers', () => {
   assert.deepEqual(pageStream('receiver', live.stream), ['rc', 'telem']);
   assert.deepEqual(pageStream('outputs', live.stream), ['rc', 'out', 'telem']); // rc: the status bar's receiver
   assert.deepEqual(pageStream('sensor-gps', live.stream), ['rc', 'telem']);
