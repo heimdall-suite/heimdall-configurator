@@ -99,9 +99,11 @@ export function pageStream(page: PageId, offered: string[] = []): string[] {
 // Rates other than the defaults (live.ts RATES). A function page checks the
 // mode switch against the board's reported mode, which comes with telem:
 // 10 Hz keeps that within ~100 ms of the channel bars. The IMU page has the
-// horizon, which needs 10 Hz to move smoothly.
+// horizon, which follows the board's hand-held movements: it gets the
+// firmware's top rate (CFG_STREAM_MAX_HZ, 25 Hz; the IMU is sampled at 50).
 export function pageRates(page: PageId): Record<string, number> {
-  return fnOfPage(page) || page === 'sensor-imu' ? { telem: 10 } : {};
+  if (page === 'sensor-imu') return { telem: 25 };
+  return fnOfPage(page) ? { telem: 10 } : {};
 }
 
 // Pages with something on them for this board, in nav order. Before the

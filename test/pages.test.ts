@@ -12,7 +12,7 @@ import {
   visiblePages,
 } from '../src/lib/pages.ts';
 import { SIM_FIELDS } from '../src/dev/sim.ts';
-import { horizonTransform } from '../src/lib/horizon.ts';
+import { easeAttitude, EASE_MS, horizonTransform, settled } from '../src/lib/horizon.ts';
 import { extraParams } from '../src/dev/extraParams.ts';
 import { currentNumber, fnSection, isValidDraft } from '../src/lib/model.ts';
 import { fixtureInfo, fixtureParams } from './sim.ts';
@@ -113,12 +113,12 @@ test('Failsafe gets a page once the firmware has out<N>.fs (helm#66)', () => {
   assert.deepEqual(pageStream('failsafe', live.stream), ['rc', 'out', 'telem']);
 });
 
-test('attitude sits on the IMU page with the att.* settings, at 10 Hz for the horizon', () => {
+test('attitude sits on the IMU page with the att.* settings, at 25 Hz for the horizon', () => {
   assert.equal(pageOfParam('att.tau'), 'sensor-imu');
   assert.equal(pageOfFieldGroup('attitude'), 'sensor-imu');
   assert.equal(settingsGroupOf('attitude'), 'imu'); // first on the IMU page
   assert.equal(settingsGroupOf('gps'), 'gps');
-  assert.deepEqual(pageRates('sensor-imu'), { telem: 10 });
+  assert.deepEqual(pageRates('sensor-imu'), { telem: 25 }); // the horizon: the firmware's top rate
   assert.deepEqual(pageRates('sensor-gps'), {});
   assert.ok(!pageFieldGroups('telemetry', SIM_FIELDS).some((g) => g.id === 'attitude'));
 });
@@ -139,4 +139,18 @@ test('each sensor has its own page, under a Sensors heading like the functions',
   assert.equal(navSection('telemetry'), null);
   // The barometer has no settings: no page without its live values.
   assert.ok(!visiblePages(info, params, []).includes('sensor-baro'));
+});
+
+test('horizon eases toward the latest reading, the short way round in roll', () => {
+  const a = easeAttitude({ pitch: 0, roll: 0 }, { pitch: 10, roll: 20 }, EASE_MS);
+  assert.ok(Math.abs(a.pitch - 10 * (1 - Math.exp(-1))) < 1e-9); // one time constant: ~63 %
+  assert.ok(Math.abs(a.roll - 20 * (1 - Math.exp(-1))) < 1e-9);
+  assert.deepEqual(easeAttitude({ pitch: 5, roll: 5 }, { pitch: 10, roll: 20 }, 0), { pitch: 5, roll: 5 });
+  // 170 -> -170 is 20 degrees on through 180, not 340 back
+  const half = easeAttitude({ pitch: 0, roll: 170 }, { pitch: 0, roll: -170 }, EASE_MS * Math.log(2)).roll;
+  assert.ok(Math.abs(Math.abs(half) - 180) < 1e-6);
+  const end = easeAttitude({ pitch: 0, roll: 170 }, { pitch: 0, roll: -170 }, 1e6).roll;
+  assert.ok(Math.abs(end + 170) < 1e-6);
+  assert.ok(settled({ pitch: 1, roll: 2 }, { pitch: 1.01, roll: 2.01 }));
+  assert.ok(!settled({ pitch: 1, roll: 2 }, { pitch: 1.5, roll: 2 }));
 });
