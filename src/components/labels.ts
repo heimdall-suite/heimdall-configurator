@@ -68,5 +68,7 @@ export function liveGroupLabel(i18n: Translator, group: string): string {
 
 // Nav and heading name of a page: a function page is named after its function.
 export function pageLabel(i18n: Translator, page: string): string {
-  return page.startsWith('fn-') ? i18n.t(`src.function.${page.slice(3)}`, {}, page.slice(3)) : i18n.t(`page.${page}`);
+  if (page.startsWith('fn-')) return i18n.t(`src.function.${page.slice(3)}`, {}, page.slice(3));
+  if (page.startsWith('sensor-')) return i18n.t(`page.sensor.${page.slice(7)}`, {}, page.slice(7));
+  return i18n.t(`page.${page}`);
 }
