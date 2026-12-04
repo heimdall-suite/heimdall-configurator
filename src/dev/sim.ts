@@ -40,6 +40,7 @@ export const SIM_FIELDS: LiveField[] = [
   { t: 'field', name: 'att.pitch', group: 'attitude', unit: 'deg', dp: 1 },
   { t: 'field', name: 'att.roll', group: 'attitude', unit: 'deg', dp: 1 },
   { t: 'field', name: 'sys.up', group: 'sys', unit: 's' },
+  { t: 'field', name: 'sys.awake', group: 'sys', unit: '%', dp: 1 }, // helm#133: the rest it sleeps
 ];
 
 const GROUPS = ['rc', 'out', 'telem'] as const;
@@ -227,6 +228,7 @@ export class SimBoard implements Connectable {
       'att.pitch': t < 2 ? null : 3 + 4 * Math.sin(t / 1.7) + 1.5 * Math.sin(t * 1.3),
       'att.roll': t < 2 ? null : 9 * Math.sin(t / 2.9) + 2 * Math.sin(t * 0.9),
       'sys.up': Math.floor(t),
+      'sys.awake': 3 + 0.4 * Math.sin(t / 4),
     };
     // Only what the catalogue lists, like the firmware.
     return Object.fromEntries(this.fields.map((f) => [f.name, all[f.name] ?? null]));

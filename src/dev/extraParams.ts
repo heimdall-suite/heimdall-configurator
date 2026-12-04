@@ -70,6 +70,8 @@ export function extraParams(servos: number): Param[] {
       param({ name: `imu.level.${a}`, kind: 'number', value: 0, min: -3000, max: 3000, unit: 'cdeg', apply: 'reboot' }),
     ),
     param({ name: 'imu.calibrated', kind: 'bool', value: 0, apply: 'reboot' }),
+    // Which input telemetry calls the battery; per board (matek_h743: VBAT only).
+    param({ name: 'battery.input', kind: 'enum', value: 0, choices: [[0, 'VBAT']], apply: 'live' }),
     // helm#49, lib/params/params.c.
     param({ name: 'att.tau', kind: 'number', value: 5000, min: 100, max: 60000, unit: 'ms', apply: 'live' }),
     param({ name: 'att.lowpass', kind: 'number', value: 40, min: 1, max: 500, unit: 'Hz', apply: 'live' }),

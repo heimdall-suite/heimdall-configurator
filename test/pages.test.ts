@@ -32,6 +32,7 @@ test('every param lands on a page by its group', () => {
   assert.equal(pageOfParam('out1.fs'), 'failsafe');
   assert.equal(pageOfParam('out1.fs_value'), 'failsafe');
   assert.equal(pageOfParam('telemetry.port'), 'telemetry');
+  assert.equal(pageOfParam('battery.input'), 'telemetry'); // beside the live Battery card
   assert.equal(pageOfParam('test_counter'), 'other');
   assert.equal(pageOfParam('future.thing'), 'other');
 });

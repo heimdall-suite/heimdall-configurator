@@ -24,7 +24,7 @@ const AREAS: readonly PageDef[] = [
   { id: 'outputs', params: ['servo'], outputs: true, stream: ['out'] },
   { id: 'failsafe', params: [], failsafe: true, stream: ['rc', 'out'] }, // the test needs both
   { id: 'sensors', params: ['gps', 'mag', 'imu', 'att'], stream: [] },
-  { id: 'telemetry', params: ['telemetry'], stream: [] },
+  { id: 'telemetry', params: ['telemetry', 'battery'], stream: [] },
   { id: 'other', params: ['other'], stream: [] },
 ];
 
