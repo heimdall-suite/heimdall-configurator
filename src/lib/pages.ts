@@ -1,5 +1,5 @@
 // The configurator's pages: one per area of the board, plus one per function
-// (Pitch, ...), each holding that area's settings and its live view side by
+// (Pitch, ...) and one per sensor (GPS, IMU, ...), each holding that area's settings and its live view side by
 // side ("move the stick, see the channel" next to the receiver settings).
 // Params land on a page by their group (model.ts); live field groups
 // (`cfg fields`) land on the page whose params share their name, so `gps`
@@ -8,8 +8,8 @@ import { FUNCTIONS, buildSlots, groupOf, isDirty, isFailsafeParam, type GroupId 
 import { groupFields, type FieldGroup } from './live.ts';
 import type { BoardInfo, LiveField, Param } from './types.ts';
 
-type AreaId = 'receiver' | 'outputs' | 'failsafe' | 'sensors' | 'telemetry' | 'other';
-export type PageId = AreaId | `fn-${string}`;
+type AreaId = 'receiver' | 'outputs' | 'failsafe' | 'telemetry' | 'other';
+export type PageId = AreaId | `fn-${string}` | `sensor-${string}`;
 
 export interface PageDef {
   id: PageId;
@@ -23,21 +23,36 @@ const AREAS: readonly PageDef[] = [
   { id: 'receiver', params: ['input'], stream: ['rc'] },
   { id: 'outputs', params: ['servo'], outputs: true, stream: ['out'] },
   { id: 'failsafe', params: [], failsafe: true, stream: ['rc', 'out'] }, // the test needs both
-  { id: 'sensors', params: ['gps', 'mag', 'imu', 'att'], stream: [] },
   { id: 'telemetry', params: ['telemetry', 'battery'], stream: [] },
   { id: 'other', params: ['other'], stream: [] },
 ];
 
 export const DEFAULT_PAGE: PageId = 'outputs';
 
+// One page per sensor, with its settings groups. Attitude goes with the IMU
+// it is computed from (its level trim moves the horizon). The barometer has
+// no settings, only live values: its page shows when the board streams them.
+const SENSORS: readonly PageDef[] = [
+  { id: 'sensor-gps', params: ['gps'], stream: [] },
+  { id: 'sensor-mag', params: ['mag'], stream: [] },
+  { id: 'sensor-imu', params: ['imu', 'att'], stream: [] },
+  { id: 'sensor-baro', params: ['baro'], stream: [] },
+];
+
 export const fnPage = (fn: string): PageId => `fn-${fn}`;
 export const fnOfPage = (page: PageId): string | null => (page.startsWith('fn-') ? page.slice(3) : null);
+export const sensorOfPage = (page: PageId): string | null => (page.startsWith('sensor-') ? page.slice(7) : null);
 
-// Nav order: the areas, with the function pages after Outputs (Failsafe
-// follows them: it covers every output and function).
+// The nav heading a page sits under, if any.
+export function navSection(page: PageId): 'functions' | 'sensors' | null {
+  return fnOfPage(page) ? 'functions' : sensorOfPage(page) ? 'sensors' : null;
+}
+
+// Nav order: Receiver, Outputs, the functions, Failsafe (it covers every
+// output and function), the sensors, Telemetry, Other.
 function allPages(): PageDef[] {
   const fns: PageDef[] = FUNCTIONS.map((fn) => ({ id: fnPage(fn), params: [fn], stream: ['rc', 'out'] }));
-  return [...AREAS.slice(0, 2), ...fns, ...AREAS.slice(2)];
+  return [...AREAS.slice(0, 2), ...fns, AREAS[2], ...SENSORS, ...AREAS.slice(3)];
 }
 
 export function isPageId(s: string): s is PageId {
@@ -57,9 +72,10 @@ export function pageOfParam(name: string): PageId {
   return allPages().find((p) => p.params.includes(g))?.id ?? 'other';
 }
 
-// The settings group a live field group belongs with, where the names
-// differ: the firmware streams `attitude`, its settings are `att.*`.
-const FIELD_SETTINGS: Record<string, string> = { attitude: 'att' };
+// The settings group a live field group sits beside, where the names
+// differ. The horizon goes beside the IMU settings, first on its page: the
+// level trims move it, and the long attitude settings would push it down.
+const FIELD_SETTINGS: Record<string, string> = { attitude: 'imu' };
 export const settingsGroupOf = (group: string): string => FIELD_SETTINGS[group] ?? group;
 
 // Which page shows a live field group.
@@ -81,10 +97,10 @@ export function pageStream(page: PageId, offered: string[] = []): string[] {
 
 // Rates other than the defaults (live.ts RATES). A function page checks the
 // mode switch against the board's reported mode, which comes with telem:
-// 10 Hz keeps that within ~100 ms of the channel bars. Sensors has the
+// 10 Hz keeps that within ~100 ms of the channel bars. The IMU page has the
 // horizon, which needs 10 Hz to move smoothly.
 export function pageRates(page: PageId): Record<string, number> {
-  return fnOfPage(page) || page === 'sensors' ? { telem: 10 } : {};
+  return fnOfPage(page) || page === 'sensor-imu' ? { telem: 10 } : {};
 }
 
 // Pages with something on them for this board, in nav order. Before the

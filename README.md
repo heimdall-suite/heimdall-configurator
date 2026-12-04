@@ -15,15 +15,16 @@ own accept/reject reason per field, and a reboot when a setting needs one.
 English and Swedish.
 
 **Pages with live data** (#4, in progress): one page per area (Receiver,
-Outputs, Failsafe, Sensors, Telemetry, Other) and one per function (Pitch: inputs,
+Outputs, Failsafe, Telemetry, Other), one per function (Pitch: inputs,
 outputs with a response preview, PID; Failsafe has every output's
 `out<N>.fs`/`fs_value` in one table and a live test: turn the
-transmitter off and watch the outputs), each with its settings and, below
+transmitter off and watch the outputs), and one per sensor (GPS,
+Compass, IMU, Barometer), each with its settings and, beside or below
 them, what the board reports live for that area: receiver channels,
 output pulses, and telemetry/diagnostics cards (battery, GPS, temperatures,
-...) built from the board's own field catalogue. Sensors has an artificial
-horizon from the attitude estimator (helm#49), next to its `att.*`
-settings. The live parts need firmware
+...) built from the board's own field catalogue. The IMU page has an
+artificial horizon from the attitude estimator (helm#49), next to the IMU
+settings, with the `att.*` settings below. The live parts need firmware
 that can stream
 ([heimdall-helm#71](https://github.com/heimdall-suite/heimdall-helm/issues/71),
 not written yet), so for now they run against the simulated board.
