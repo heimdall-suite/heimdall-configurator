@@ -34,7 +34,47 @@ export interface BoardInfo {
   uart: string;
   i2c: string;
   slots: SlotInfo[];
+  stream?: string[]; // groups this build can stream (helm#71); absent on older firmware
 }
+
+// ---- live data (helm#71: `cfg fields`, `cfg stream`) ----
+
+export type FieldKind = 'number' | 'enum' | 'date' | 'time';
+
+// One streamable value from `cfg fields`.
+export interface LiveField {
+  t: 'field';
+  name: string;
+  group: string;
+  kind?: FieldKind; // default number
+  unit?: string;
+  dp?: number; // decimals worth showing, default 0
+  choices?: [number, string][];
+}
+
+export interface StreamReply {
+  t: 'stream';
+  status: ReplyStatus;
+  code?: string;
+  group?: string;
+  rates?: Record<string, number>; // effective (clamped) Hz per group
+}
+
+export interface RcFrame {
+  t: 'rc';
+  ch: number[]; // raw, 172..1811 with 992 at center (SBUS/CRSF ticks)
+  fs: number; // receiver's own failsafe flag
+  lost: number; // frames lost since boot
+  age: number; // ms since the last frame
+}
+
+export interface OutFrame {
+  t: 'out';
+  us: number[]; // per physical slot, 0 = no pulses
+}
+
+// `telem` line: field name -> value, null when failed or stale.
+export type TelemValues = Record<string, number | null>;
 
 export type ReplyStatus = 'ok' | 'rejected' | 'not_found' | 'failed';
 
@@ -57,4 +97,11 @@ export interface CfgMessage {
 export interface Transport {
   write(text: string): Promise<void>;
   onLine: ((line: string) => void) | null;
+}
+
+// A transport the app can open and close: Web Serial, or the dev simulator.
+export interface Connectable extends Transport {
+  open(): Promise<void>;
+  close(): Promise<void>;
+  onClose: ((e: { requested: boolean }) => void) | null;
 }

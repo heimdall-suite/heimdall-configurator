@@ -1,13 +1,17 @@
 // Client for heimdall-helm's machine interface (`cfg`).
 // The transport only moves text; this turns it into request/response calls,
 // one request in flight at a time (the board's CLI is single-threaded anyway).
-import type { BoardInfo, CfgMessage, Param, ParamValue, SetReply, Transport } from './types.ts';
+import type { BoardInfo, CfgMessage, LiveField, Param, ParamValue, SetReply, StreamReply, Transport } from './types.ts';
 
 export const SUPPORTED_PROTO = 1;
 
 // A `cfg set` erases a flash page before it replies (a few hundred ms on
 // matek_h743), so writes get a generous limit.
-const TIMEOUT_MS = { info: 2000, params: 5000, set: 5000 };
+const TIMEOUT_MS = { info: 2000, params: 5000, set: 5000, short: 2000 };
+
+// Line types the board pushes unasked while a stream runs (helm#71). They
+// never answer a request, so they bypass the request/response pairing.
+export const STREAM_TYPES: ReadonlySet<string> = new Set(['rc', 'out', 'telem']);
 
 export type CfgErrorCode = 'timeout' | 'closed' | 'unknown_command' | 'bad_reply' | 'proto';
 
@@ -63,6 +67,8 @@ export class CfgClient {
   #transport: Transport;
   #waiter: Waiter | null = null;
   #queue: Promise<unknown> = Promise.resolve();
+  // Receives stream lines (`rc`, `out`, `telem`) as they arrive.
+  onStream: ((msg: CfgMessage) => void) | null = null;
 
   constructor(transport: Transport) {
     this.#transport = transport;
@@ -96,6 +102,52 @@ export class CfgClient {
     const name = param.name;
     return this.#request(`cfg set ${name} ${encodeValue(param, value)}`, TIMEOUT_MS.set, (msg) =>
       msg.t === 'set' && msg.name === name ? { done: msg as unknown as SetReply } : undefined,
+    );
+  }
+
+  // ---- live data (helm#71) ----
+
+  // Machine mode for this session: no echo, no prompt, so stream lines never
+  // split a reply. Replies {"t":"mode","status":"ok"}.
+  mode(): Promise<void> {
+    return this.#request('cfg mode', TIMEOUT_MS.short, (msg) => (msg.t === 'mode' ? { done: undefined } : undefined));
+  }
+
+  // The catalogue of streamable values, in firmware order.
+  fields(): Promise<LiveField[]> {
+    const list: LiveField[] = [];
+    let n = 0;
+    return this.#request('cfg fields', TIMEOUT_MS.params, (msg) => {
+      if (msg.t === 'field') {
+        n++;
+        if (typeof msg.name === 'string' && typeof msg.group === 'string') list.push(msg as unknown as LiveField);
+        return undefined;
+      }
+      if (msg.t === 'end') {
+        if (msg.n !== n) throw new CfgError('bad_reply', `expected ${String(msg.n)} fields, got ${n}`);
+        return { done: list };
+      }
+      return undefined;
+    });
+  }
+
+  // Sets `groups` to `hz` (0 stops them); other groups keep their rate.
+  stream(groups: string[], hz: number): Promise<StreamReply> {
+    return this.#streamCommand(`cfg stream ${groups.join(',')} ${Math.round(hz)}`);
+  }
+
+  streamOff(): Promise<StreamReply> {
+    return this.#streamCommand('cfg stream off');
+  }
+
+  // Keepalive: without a cfg command for ~2 s the board stops streaming.
+  ping(): Promise<void> {
+    return this.#request('cfg ping', TIMEOUT_MS.short, (msg) => (msg.t === 'pong' ? { done: undefined } : undefined));
+  }
+
+  #streamCommand(command: string): Promise<StreamReply> {
+    return this.#request(command, TIMEOUT_MS.short, (msg) =>
+      msg.t === 'stream' ? { done: msg as unknown as StreamReply } : undefined,
     );
   }
 
@@ -148,6 +200,8 @@ export class CfgClient {
 
   #onLine(line: string): void {
     const msg = parseLine(line);
-    if (msg && this.#waiter) this.#waiter.feed(msg);
+    if (!msg) return;
+    if (STREAM_TYPES.has(msg.t)) this.onStream?.(msg);
+    else this.#waiter?.feed(msg);
   }
 }

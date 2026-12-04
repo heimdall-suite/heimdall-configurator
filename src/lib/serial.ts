@@ -2,7 +2,7 @@
 // Works for both helm boards: matek_h743's native USB CDC port and
 // afroflight32's USB-to-serial chip both run the CLI at 115200 baud.
 import { LineSplitter } from './cfg.ts';
-import type { Transport } from './types.ts';
+import type { Connectable } from './types.ts';
 
 export const BAUD_RATE = 115200;
 
@@ -10,7 +10,7 @@ export function serialSupported(): boolean {
   return typeof navigator !== 'undefined' && 'serial' in navigator;
 }
 
-export class WebSerialTransport implements Transport {
+export class WebSerialTransport implements Connectable {
   onLine: ((line: string) => void) | null = null;
   onClose: ((e: { requested: boolean }) => void) | null = null;
 
