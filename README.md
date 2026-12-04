@@ -14,11 +14,17 @@ show the board's identity, edit its settings and write them, with the board's
 own accept/reject reason per field, and a reboot when a setting needs one.
 English and Swedish.
 
-**Live page** (#4, in progress): receiver channels, output pulses, and
-telemetry/diagnostics cards (battery, GPS, temperatures, ...) built from the
-board's own field catalogue. It appears only for firmware that can stream
+**Pages with live data** (#4, in progress): one page per area (Receiver,
+Outputs, Failsafe, Sensors, Telemetry, Other) and one per function (Pitch: inputs,
+outputs with a response preview, PID; Failsafe has every output's
+`out<N>.fs`/`fs_value` in one table and a live test: turn the
+transmitter off and watch the outputs), each with its settings and, below
+them, what the board reports live for that area: receiver channels,
+output pulses, and telemetry/diagnostics cards (battery, GPS, temperatures,
+...) built from the board's own field catalogue. The live parts need firmware
+that can stream
 ([heimdall-helm#71](https://github.com/heimdall-suite/heimdall-helm/issues/71),
-not written yet), so for now it runs against the simulated board.
+not written yet), so for now they run against the simulated board.
 
 It talks to helm's machine interface, `cfg`
 ([heimdall-helm `.docs/cli.md`](https://github.com/heimdall-suite/heimdall-helm/blob/main/.docs/cli.md#machine-interface-cfg)),
@@ -30,8 +36,9 @@ protocol version 1.
   units and choices the board reports, and shows the board's `status`/`code`
   for every write. No limits are duplicated here, so new params show up
   without a configurator update. Live values work the same way: `cfg fields`
-  lists each value's group, unit and decimals, and the Live page lays out
-  whatever the board lists.
+  lists each value's group, unit and decimals, and the pages lay out whatever
+  the board lists: a group named like a settings group (`gps`) goes on that
+  page, the rest on Telemetry. Only the page on screen streams.
 - **Writes are explicit** (a "Write to board" button), because every write
   erases a flash page on the board.
 - **i18n by code.** The board sends English names and short codes (`range`,
@@ -49,10 +56,10 @@ protocol version 1.
 
 | Path | What |
 |---|---|
-| `src/lib/` | Framework-free core: `cfg.ts` (protocol client), `serial.ts` (Web Serial), `model.ts` (grouping, drafts, write ordering), `live.ts` (stream session, live formatting), `i18n.ts` |
-| `src/hooks/` | `useBoard.ts`: connect, load, write, reboot/reconnect. `useLive.ts`: stream while the Live page is shown |
+| `src/lib/` | Framework-free core: `cfg.ts` (protocol client), `serial.ts` (Web Serial), `model.ts` (grouping, drafts, write ordering), `live.ts` (stream session, live formatting), `pages.ts` (what goes on which page; function pages from `out<N>.src` functions), `i18n.ts` |
+| `src/hooks/` | `useBoard.ts`: connect, load, write, reboot/reconnect. `useLive.ts`: stream what the page on screen shows |
 | `src/components/` | Screens; `ui/` holds the copied shadcn components |
-| `src/dev/` | The simulated board (`sim.ts`), used by the tests and by `npm run dev`; not in the production build |
+| `src/dev/` | The simulated board (`sim.ts`), used by the tests and by `npm run dev`; `extraParams.ts` brings the old capture up to current helm (plus the PID gains proposed for helm#50); not in the production build |
 | `src/i18n/` | `en.ts`, `sv.ts` |
 | `test/` | `node:test` suites against the simulated board, loaded with fixtures captured off a real matek_h743 |
 
@@ -73,8 +80,8 @@ Chrome (or Edge, pick it under Run and Debug) and stops the server afterwards.
 No board at hand? In dev, **Simulated board** in the header connects to a
 simulated helm with live data (sweeping sticks, a GPS that gets its fix after
 a few seconds, a failed baro chip, and now and then failsafe and a lost
-link). `?sim` in the URL connects at load, and `?sim=live` also opens the
-Live page.
+link). `?sim` in the URL connects at load, and `?sim=live` also opens
+Telemetry.
 
 CI runs typecheck, tests and build on every PR, and deploys `main` to GitHub
 Pages.

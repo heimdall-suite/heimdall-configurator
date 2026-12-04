@@ -21,6 +21,8 @@ export function unitLabel(i18n: Translator, unit: string): string {
 export function choiceLabel(i18n: Translator, p: Param, value: number, fwLabel: string): string {
   const own = `choice.${p.name}.${value}`;
   if (i18n.has(own)) return i18n.t(own);
+  const shared = `choice.${fieldKey(p.name)}.${value}`; // out<N>.fs -> choice.out.fs.<v>
+  if (i18n.has(shared)) return i18n.t(shared);
   if (p.name.endsWith('.source')) return i18n.t(`choice.source.${value}`, {}, fwLabel);
   // Routing (helm#72): `out<N>.src` and function-input `<fn>.<input>.ch`.
   const isSrc = /^out\d+\.src$/.test(p.name);
@@ -62,4 +64,9 @@ export function fieldLabel(i18n: Translator, f: LiveField): string {
 
 export function liveGroupLabel(i18n: Translator, group: string): string {
   return i18n.t(`live.group.${group}`, {}, group);
+}
+
+// Nav and heading name of a page: a function page is named after its function.
+export function pageLabel(i18n: Translator, page: string): string {
+  return page.startsWith('fn-') ? i18n.t(`src.function.${page.slice(3)}`, {}, page.slice(3)) : i18n.t(`page.${page}`);
 }

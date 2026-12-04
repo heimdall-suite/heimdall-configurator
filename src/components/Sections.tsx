@@ -1,6 +1,6 @@
 // The editor's cards: output slots as a table, everything else grouped by prefix.
 import { useI18n } from '@/i18n/context.tsx';
-import { buildSlots, hasRange, type Group } from '@/lib/model.ts';
+import { buildSlots, hasRange, type Group, type Slot } from '@/lib/model.ts';
 import type { Board } from '@/hooks/useBoard.ts';
 import type { BoardInfo, Param } from '@/lib/types.ts';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.tsx';
@@ -8,11 +8,77 @@ import { Badge, Table, TableCell, TableHead, TableRow } from './ui/misc.tsx';
 import { ParamControl, ParamMessage, controlId } from './ParamControl.tsx';
 import { paramHelp, paramLabel, sourceLabel, unitLabel } from './labels.ts';
 
+// Trim columns. Failsafe (fs/fs_value) has a page of its own.
 const OUT_COLUMNS = ['min', 'center', 'max', 'reversed'] as const;
+type OutColumn = (typeof OUT_COLUMNS)[number];
+
+// The columns this firmware has.
+function outColumns(slots: Slot[]): OutColumn[] {
+  return OUT_COLUMNS.filter((c) => slots.some((s) => s.fields.some((p) => p.name === `out${s.index}.${c}`)));
+}
+
+function OutCell({ slot, column, board }: { slot: Slot; column: string; board: Board }) {
+  return <ParamCell param={slot.fields.find((f) => f.name === `out${slot.index}.${column}`)} board={board} />;
+}
+
+// A table cell with a param's control and its message (empty without a param).
+export function ParamCell({ param: p, board }: { param: Param | undefined; board: Board }) {
+  return (
+    <TableCell>
+      {p && (
+        <>
+          <ParamControl param={p} board={board} labelled={false} />
+          <ParamMessage param={p} board={board} />
+        </>
+      )}
+    </TableCell>
+  );
+}
+
+function OutHead({ column }: { column: OutColumn }) {
+  const i18n = useI18n();
+  return (
+    <TableHead scope="col">
+      {i18n.t(`param.out.${column}`)}
+      {column !== 'reversed' && <span className="font-normal"> ({unitLabel(i18n, 'us')})</span>}
+    </TableHead>
+  );
+}
+
+// Min/center/max/reversed for some slots: the Pitch page's table.
+export function SlotTrimTable({ slots, board }: { slots: Slot[]; board: Board }) {
+  const i18n = useI18n();
+  const cols = outColumns(slots);
+  return (
+    <Table>
+      <thead>
+        <TableRow>
+          <TableHead scope="col">{i18n.t('outputs.col.slot')}</TableHead>
+          {cols.map((c) => (
+            <OutHead key={c} column={c} />
+          ))}
+        </TableRow>
+      </thead>
+      <tbody>
+        {slots.map((slot) => (
+          <TableRow key={slot.index}>
+            <TableHead scope="row" className="text-foreground">
+              {slot.label}
+            </TableHead>
+            {cols.map((c) => (
+              <OutCell key={c} slot={slot} column={c} board={board} />
+            ))}
+          </TableRow>
+        ))}
+      </tbody>
+    </Table>
+  );
+}
 
 export function OutputsCard({ info, board }: { info: BoardInfo; board: Board }) {
   const i18n = useI18n();
   const slots = buildSlots(info, board.params, board.drafts);
+  const cols = outColumns(slots);
   return (
     <Card aria-labelledby="group-outputs">
       <CardHeader>
@@ -25,11 +91,8 @@ export function OutputsCard({ info, board }: { info: BoardInfo; board: Board }) 
             <TableRow>
               <TableHead scope="col">{i18n.t('outputs.col.slot')}</TableHead>
               <TableHead scope="col">{i18n.t('outputs.col.source')}</TableHead>
-              {OUT_COLUMNS.map((c) => (
-                <TableHead key={c} scope="col">
-                  {i18n.t(`param.out.${c}`)}
-                  {c !== 'reversed' && <span className="font-normal"> ({unitLabel(i18n, 'us')})</span>}
-                </TableHead>
+              {cols.map((c) => (
+                <OutHead key={c} column={c} />
               ))}
             </TableRow>
           </thead>
@@ -50,16 +113,11 @@ export function OutputsCard({ info, board }: { info: BoardInfo; board: Board }) 
                   )}
                 </TableCell>
                 {slot.kind !== 'function' ? (
-                  <TableCell colSpan={OUT_COLUMNS.length} className="text-muted-foreground italic">
+                  <TableCell colSpan={cols.length} className="text-muted-foreground italic">
                     {i18n.t(slot.kind === 'off' ? 'outputs.off_note' : 'outputs.passthrough_note')}
                   </TableCell>
                 ) : (
-                  slot.fields.map((p) => (
-                    <TableCell key={p.name}>
-                      <ParamControl param={p} board={board} labelled={false} />
-                      <ParamMessage param={p} board={board} />
-                    </TableCell>
-                  ))
+                  cols.map((c) => <OutCell key={c} slot={slot} column={c} board={board} />)
                 )}
               </TableRow>
             ))}
@@ -70,7 +128,7 @@ export function OutputsCard({ info, board }: { info: BoardInfo; board: Board }) 
   );
 }
 
-function ParamField({ param: p, board }: { param: Param; board: Board }) {
+export function ParamField({ param: p, board }: { param: Param; board: Board }) {
   const i18n = useI18n();
   const help = paramHelp(i18n, p);
   return (

@@ -3,12 +3,16 @@
 // firmware's `cfg params` metadata, and the board has the final say.
 import type { BoardInfo, Param, ParamValue, SetReply } from './types.ts';
 
-const OUT_RE = /^out(\d+)\.(min|center|max|reversed|src)$/;
+const OUT_RE = /^out(\d+)\.(min|center|max|reversed|src|fs|fs_value)$/;
+
+// Failsafe per output (helm#66): what it does without a valid source, and the
+// pulse for "set value". Edited on the Failsafe page.
+export const isFailsafeParam = (name: string): boolean => /^out\d+\.(fs|fs_value)$/.test(name);
 const UINT32_MAX = 4294967295;
 
 // Display order of groups. Params with an unknown prefix land in `other`,
 // so new firmware params show up without a configurator update.
-export const GROUP_ORDER = ['servo', 'pitch', 'input', 'telemetry', 'gps', 'mag', 'other'] as const;
+export const GROUP_ORDER = ['servo', 'pitch', 'input', 'telemetry', 'gps', 'mag', 'imu', 'other'] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 export function groupOf(name: string): GroupId | 'outputs' {
@@ -49,7 +53,7 @@ export interface Slot {
   kind: SourceKind;
   channel: number | null;
   srcParam: Param | null; // out<N>.src, on firmware with configurable mapping
-  fields: Param[]; // min/center/max/reversed
+  fields: Param[]; // min/center/max/reversed, then fs/fs_value (failsafe) where the firmware has them
 }
 
 // Output slots that physically exist on this board, with their params.
@@ -70,7 +74,7 @@ export function buildSlots(info: BoardInfo, params: Param[], drafts: Record<stri
       kind,
       channel: kind === 'channel' ? Number(src.slice(2)) : null,
       srcParam,
-      fields: (['min', 'center', 'max', 'reversed'] as const)
+      fields: (['min', 'center', 'max', 'reversed', 'fs', 'fs_value'] as const)
         .map((f) => byName.get(`out${slot.i}.${f}`))
         .filter((p): p is Param => Boolean(p)),
     };
@@ -112,7 +116,29 @@ export function hasRange(param: Param): boolean {
 // ---- drafts: what the user typed, kept as form text until written ----
 
 export function isValidDraft(param: Param, raw: string): boolean {
-  return param.kind === 'number' ? /^\d+$/.test(raw.trim()) : true;
+  return param.kind === 'number' ? /^-?\d+$/.test(raw.trim()) : true; // imu.* trims go negative
+}
+
+// What the form holds for a param right now: the draft if it's a valid
+// number, else the board's value. For previews of unwritten edits.
+export function currentNumber(param: Param, drafts: Record<string, string>): number {
+  const raw = drafts[param.name];
+  if (raw !== undefined && isValidDraft(param, raw) && raw.trim() !== '') return Number(raw.trim());
+  return Number(param.value);
+}
+
+// ---- functions (out<N>.src >= 32): their params, by section ----
+
+export const FUNCTIONS: readonly string[] = Object.values(SRC_FUNCTIONS);
+
+// `<fn>.<input>.ch` picks a receiver channel; `<fn>.pid.*` are gains; the
+// rest are the function's own settings. Names follow the firmware, so a new
+// input or gain shows up in the right section without a configurator update.
+export type FnSection = 'inputs' | 'pid' | 'general';
+export function fnSection(name: string): FnSection {
+  if (/^\w+\.\w+\.ch$/.test(name)) return 'inputs';
+  if (/^\w+\.pid\./.test(name)) return 'pid';
+  return 'general';
 }
 
 export function draftValue(param: Param, raw: string): ParamValue {

@@ -168,20 +168,35 @@ export class SimBoard implements Connectable {
     return p ? Number(p.value) : fallback;
   }
 
-  // µs per physical slot after mapping, trim and reverse (helm lib/output).
+  // Last pulse each slot sent with a valid source, for failsafe "hold".
+  #lastGood: number[] = [];
+
+  // µs per physical slot after mapping, trim and reverse, and each slot's own
+  // failsafe while the link is down (helm lib/output resolve_slot).
   #outputs(ch: number[]): number[] {
     return this.info.slots.slice(0, this.info.servos).map((slot) => {
       const srcParam = this.params.find((q) => q.name === `out${slot.i}.src`);
       const src = srcParam ? srcName(Number(srcParam.value)) : slot.src;
       if (src === 'off') return 0;
       const m = /^ch(\d+)$/.exec(src);
-      if (m) return Math.round(1500 + (ch[Number(m[1]) - 1] - 992) * 0.625);
-      const target = this.#num('pitch.target.ch', 12);
-      const raw = target >= 1 && target <= 16 ? ch[target - 1] : 992;
-      let d = Math.max(-1, Math.min(1, (raw - 992) / 819));
-      if (this.#num(`out${slot.i}.reversed`, 0)) d = -d;
       const [min, center, max] = ['min', 'center', 'max'].map((f) => this.#num(`out${slot.i}.${f}`, 1500));
-      return Math.round(d >= 0 ? center + d * (max - center) : center + d * (center - min));
+      if (this.rx !== 'ok') {
+        const fs = this.#num(`out${slot.i}.fs`, 0);
+        const value = this.#num(`out${slot.i}.fs_value`, 1500);
+        if (fs === 2) return m ? value : Math.max(min, Math.min(max, value)); // kept within travel on a function
+        return fs === 1 ? 0 : (this.#lastGood[slot.i] ?? 0);
+      }
+      let us: number;
+      if (m) us = Math.round(1500 + (ch[Number(m[1]) - 1] - 992) * 0.625);
+      else {
+        const target = this.#num('pitch.target.ch', 12);
+        const raw = target >= 1 && target <= 16 ? ch[target - 1] : 992;
+        let d = Math.max(-1, Math.min(1, (raw - 992) / 819));
+        if (this.#num(`out${slot.i}.reversed`, 0)) d = -d;
+        us = Math.round(d >= 0 ? center + d * (max - center) : center + d * (center - min));
+      }
+      this.#lastGood[slot.i] = us;
+      return us;
     });
   }
 
@@ -189,7 +204,7 @@ export class SimBoard implements Connectable {
     const fix = t > 8; // no fix for the first seconds, like a cold start
     const d = new Date(Date.UTC(2026, 11, 2, 12, 0, 0) + t * 1000);
     const six = (a: number, b: number, c: number) => a * 10000 + b * 100 + c;
-    const mode = this.#channels(t)[8];
+    const mode = this.#channels(t)[this.#num('pitch.mode.ch', 9) - 1] ?? 992; // follows the mapping
     const all: Record<string, number | null> = {
       'batt.v': 12.6 - 0.002 * t + 0.03 * Math.sin(t),
       'batt.a': 1.4 + 0.5 * Math.sin(t / 3),
@@ -204,7 +219,7 @@ export class SimBoard implements Connectable {
       'temp.cpu': 41.2 + 0.3 * Math.sin(t / 30),
       'temp.imu': 37.4,
       'temp.baro': null, // a FAILED chip
-      'pitch.mode': mode < 600 ? 0 : mode < 1400 ? 1 : 2,
+      'pitch.mode': this.rx !== 'ok' ? 0 : mode < 600 ? 0 : mode < 1400 ? 1 : 2, // forced Off in failsafe
       'sys.up': Math.floor(t),
     };
     // Only what the catalogue lists, like the firmware.
@@ -314,7 +329,7 @@ export class SimBoard implements Connectable {
       p.value = raw;
       return { t: 'set', name, status: 'ok', value: p.value };
     }
-    if (!/^\d+$/.test(raw)) return reject('format');
+    if (!/^-?\d+$/.test(raw)) return reject('format');
     const v = Number(raw);
     if (p.kind === 'number' && (v < (p.min ?? 0) || v > (p.max ?? Infinity))) return reject('range', { min: p.min, max: p.max });
     if (p.kind === 'bool' && v > 1) return reject('bool');

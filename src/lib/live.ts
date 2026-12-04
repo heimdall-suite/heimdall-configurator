@@ -6,9 +6,10 @@ import type { CfgClient } from './cfg.ts';
 import type { CfgMessage, LiveField, OutFrame, RcFrame, TelemValues } from './types.ts';
 import type { Translator } from './i18n.ts';
 
-// Hz per group. rc/out for "move a stick, see it"; telemetry changes slowly,
-// and at 20 Hz a full telem line would eat afroflight32's 115200 baud.
-export const RATES: Record<string, number> = { rc: 20, out: 20, telem: 2 };
+// Hz per group. rc/out at the firmware's most (25, CFG_STREAM_MAX_HZ) for
+// "move a stick, see it"; telemetry changes slowly, and 5 Hz of a full line
+// still fits afroflight32's 115200 baud next to them (20 Hz would not).
+export const RATES: Record<string, number> = { rc: 25, out: 25, telem: 5 };
 
 // The board stops ~2 s after the last cfg command; ping well inside that.
 export const PING_MS = 1000;
@@ -134,7 +135,8 @@ export function formatField(i18n: Translator, f: LiveField, value: number | null
 type Client = Pick<CfgClient, 'mode' | 'fields' | 'stream' | 'streamOff' | 'ping' | 'onStream'>;
 
 export interface SessionOptions {
-  groups: string[]; // what the board offers (`cfg info` stream)
+  groups: string[]; // what to stream, from what `cfg info` offers
+  rates?: Record<string, number>; // Hz per group where a page needs other than RATES
   onChange: (data: LiveData) => void;
   onFields?: (fields: LiveField[]) => void;
   now?: () => number;
@@ -159,6 +161,7 @@ export class LiveSession {
       now: () => performance.now(),
       setInterval: (fn, ms) => setInterval(fn, ms),
       clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
+      rates: {},
       ...opt,
     };
   }
@@ -186,7 +189,10 @@ export class LiveSession {
     this.#timer = this.#opt.setInterval(() => void c.ping().catch(() => {}), PING_MS);
     // One command per rate: rc,out together, telem on its own.
     const byRate = new Map<number, string[]>();
-    for (const g of offered) byRate.set(RATES[g], [...(byRate.get(RATES[g]) ?? []), g]);
+    for (const g of offered) {
+      const hz = this.#opt.rates[g] ?? RATES[g];
+      byRate.set(hz, [...(byRate.get(hz) ?? []), g]);
+    }
     for (const [hz, groups] of byRate) {
       if (this.#stopped) return;
       await c.stream(groups, hz);

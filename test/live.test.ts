@@ -101,9 +101,9 @@ test('session: subscribes per rate, collects data, unsubscribes on stop', async 
   });
   await session.start();
   assert.equal(board.machineMode, true);
-  assert.deepEqual(board.rates, { rc: 20, out: 20, telem: 2 });
-  assert.ok(board.writes.includes('cfg stream rc,out 20\n'));
-  assert.ok(board.writes.includes('cfg stream telem 2\n'));
+  assert.deepEqual(board.rates, { rc: 25, out: 25, telem: 5 });
+  assert.ok(board.writes.includes('cfg stream rc,out 25\n'));
+  assert.ok(board.writes.includes('cfg stream telem 5\n'));
   assert.equal(fields.length, SIM_FIELDS.length);
 
   advance(1);
@@ -158,7 +158,7 @@ test('session pings on its timer, and the board stops ~2 s after the pings end',
     ping!();
     await settle();
   }
-  assert.deepEqual(board.rates, { rc: 20 }, 'kept alive by pings');
+  assert.deepEqual(board.rates, { rc: 25 }, 'kept alive by pings');
   advance(2100); // the tab died: no more pings, no stream off
   assert.deepEqual(board.rates, {});
 });
@@ -236,4 +236,13 @@ test('every field and group the sim streams has an English label', () => {
     assert.ok(`live.field.${f.name}` in en, f.name);
     assert.ok(`live.group.${f.group}` in en, f.group);
   }
+});
+
+test('session: a page can ask for another rate per group', async () => {
+  const { board } = clockedSim();
+  const client = new CfgClient(board);
+  const session = new LiveSession(client, { groups: ['rc', 'telem'], rates: { telem: 10 }, onChange: () => {}, ...noTimers });
+  await session.start();
+  assert.deepEqual(board.rates, { rc: 25, telem: 10 });
+  await session.stop();
 });

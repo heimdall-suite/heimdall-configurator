@@ -1,5 +1,6 @@
-// Live data while the Live page is on screen: subscribes when it's shown,
-// unsubscribes when it's left, hidden, or the board goes away.
+// Live data for the page on screen: subscribes to the groups it shows,
+// re-subscribes when the page changes, and unsubscribes when the tab is
+// hidden or the board goes away.
 import { useEffect, useState } from 'react';
 import { CfgError } from '@/lib/cfg.ts';
 import { EMPTY_LIVE, LiveSession, type LiveData } from '@/lib/live.ts';
@@ -8,7 +9,7 @@ import type { Board } from './useBoard.ts';
 
 export interface Live {
   data: LiveData;
-  fields: LiveField[];
+  fields: LiveField[]; // the board's catalogue; kept between pages
   now: number; // for staleness; ticks while live even when nothing arrives
   error: string | null; // i18n key
 }
@@ -25,22 +26,29 @@ export function usePageVisible(): boolean {
   return visible;
 }
 
-export function useLive(board: Board, active: boolean): Live {
+// Streams `groups` (none: nothing) while the board is connected, at the
+// default rates unless `rates` says otherwise.
+export function useLive(board: Board, groups: string[], rates: Record<string, number> = {}): Live {
   const [data, setData] = useState<LiveData>(EMPTY_LIVE);
   const [fields, setFields] = useState<LiveField[]>([]);
   const [now, setNow] = useState(() => performance.now());
   const [error, setError] = useState<string | null>(null);
   const client = board.client();
-  const groups = board.info?.stream;
-  const run = active && board.status === 'connected' && client !== null && (groups?.length ?? 0) > 0;
+  const on = board.status === 'connected' && client !== null && groups.length > 0;
+  const key = on ? JSON.stringify([groups, rates]) : '';
+
+  // A new board (or a reboot) may list other fields.
+  useEffect(() => setFields([]), [client]);
 
   useEffect(() => {
-    if (!run || !client || !groups) return;
+    if (!key || !client) return;
     // At most one render per animation frame, however fast lines arrive.
     let frame = 0;
     let latest = EMPTY_LIVE;
+    const [streamGroups, streamRates] = JSON.parse(key) as [string[], Record<string, number>];
     const session = new LiveSession(client, {
-      groups,
+      groups: streamGroups,
+      rates: streamRates,
       onFields: setFields,
       onChange: (d) => {
         latest = d;
@@ -61,7 +69,7 @@ export function useLive(board: Board, active: boolean): Live {
       void session.stop();
       setData(EMPTY_LIVE);
     };
-  }, [run, client, groups]);
+  }, [key, client]);
 
   return { data, fields, now, error };
 }

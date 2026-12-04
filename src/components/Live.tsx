@@ -1,6 +1,6 @@
-// The Live page: receiver channels, output pulses, and one card per group of
-// the board's catalogue (`cfg fields`). Telemetry layout comes from the
-// board; only rc and out have views of their own.
+// Live views (helm#71): receiver channels, output pulses, and one card per
+// group of the board's catalogue (`cfg fields`). Each page puts the ones
+// that belong to it next to its settings; field layout comes from the board.
 import type { ReactNode } from 'react';
 import { useI18n } from '@/i18n/context.tsx';
 import type { Board } from '@/hooks/useBoard.ts';
@@ -10,7 +10,6 @@ import {
   RC_MID,
   RC_MIN,
   formatField,
-  groupFields,
   isStale,
   rcPercent,
   rxState,
@@ -19,10 +18,10 @@ import {
 } from '@/lib/live.ts';
 import { buildSlots } from '@/lib/model.ts';
 import type { Translator } from '@/lib/i18n.ts';
-import type { BoardInfo, LiveField } from '@/lib/types.ts';
+import type { BoardInfo, LiveField, RcFrame } from '@/lib/types.ts';
 import { cn } from '@/lib/utils.ts';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.tsx';
-import { Alert, Badge, Table, TableCell, TableHead, TableRow } from './ui/misc.tsx';
+import { Badge, Table, TableCell, TableHead, TableRow } from './ui/misc.tsx';
 import { fieldLabel, liveGroupLabel, sourceLabel, unitLabel } from './labels.ts';
 
 // Output bars span a little past the usual servo range.
@@ -30,29 +29,32 @@ const US_MIN = 800;
 const US_MID = 1500;
 const US_MAX = 2200;
 
-export function LivePage({ board, live }: { board: Board; live: Live }) {
-  const i18n = useI18n();
-  const info = board.info;
-  if (!info) return null;
-  const offered = new Set(info.stream ?? []);
-  const stale = (g: keyof LiveData['at']) => isStale(live.data, g, live.now);
+export function ReceiverLive({ board, live }: { board: Board; live: Live }) {
+  return <ReceiverCard board={board} data={live.data} stale={isStale(live.data, 'rc', live.now)} />;
+}
+
+export function OutputsLive({ info, board, live }: { info: BoardInfo; board: Board; live: Live }) {
+  return <OutputsLiveCard info={info} board={board} data={live.data} stale={isStale(live.data, 'out', live.now)} />;
+}
+
+export function FieldCards({ groups, live }: { groups: FieldGroup[]; live: Live }) {
+  if (groups.length === 0) return null;
+  const stale = isStale(live.data, 'telem', live.now);
   return (
-    <>
-      {live.error && <Alert variant="destructive">{i18n.t(live.error)}</Alert>}
-      {offered.has('rc') && <ReceiverCard board={board} data={live.data} stale={stale('rc')} />}
-      {offered.has('out') && <OutputsLiveCard info={info} board={board} data={live.data} stale={stale('out')} />}
-      {offered.has('telem') && (
-        <div className="grid gap-4 md:grid-cols-2">
-          {groupFields(live.fields).map((g) => (
-            <FieldCard key={g.id} group={g} values={live.data.telem} stale={stale('telem')} />
-          ))}
-        </div>
-      )}
-    </>
+    <div className="grid gap-4 md:grid-cols-2">
+      {groups.map((g) => (
+        <FieldCard key={g.id} group={g} values={live.data.telem} stale={stale} marked={false} />
+      ))}
+    </div>
   );
 }
 
-function LiveCard({
+// One group's live card beside the settings of the same name: "GPS (live)".
+export function SettingsFieldCard({ group, live }: { group: FieldGroup; live: Live }) {
+  return <FieldCard group={group} values={live.data.telem} stale={isStale(live.data, 'telem', live.now)} marked />;
+}
+
+export function LiveCard({
   id,
   title,
   description,
@@ -83,7 +85,7 @@ function LiveCard({
 }
 
 // A horizontal bar filled from `mid` towards `value`, with optional ticks.
-function Bar({
+export function Bar({
   value,
   min,
   mid,
@@ -126,45 +128,40 @@ function ReceiverCard({ board, data, stale }: { board: Board; data: LiveData; st
   const i18n = useI18n();
   const rc = data.rc;
   const usedBy = channelUse(board, i18n);
-  const state = rc ? rxState(rc) : null;
-  const status =
-    rc && state ? (
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span
-          className={cn(
-            'rounded-md px-2 py-0.5 text-xs font-medium',
-            state === 'ok' && 'bg-success/15 text-success',
-            state === 'failsafe' && 'bg-warning/20 text-foreground',
-            state === 'no_frames' && 'bg-destructive/15 text-destructive',
-          )}
-        >
-          {state === 'no_frames'
-            ? i18n.t('live.rx.no_frames', { s: i18n.formatNumber(Math.round(rc.age / 100) / 10) })
-            : i18n.t(`live.rx.${state}`)}
-        </span>
-        <span className="text-muted-foreground">{i18n.t('live.rx.lost', { n: i18n.formatNumber(rc.lost) })}</span>
-      </div>
-    ) : undefined;
+  const status = rc ? (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <RxPill rc={rc} />
+      <span className="text-muted-foreground">{i18n.t('live.rx.lost', { n: i18n.formatNumber(rc.lost) })}</span>
+    </div>
+  ) : undefined;
   const channels = rc?.ch ?? new Array<number>(16).fill(RC_MID);
   return (
-    <LiveCard id="rc" title={i18n.t('live.rc.title')} description={i18n.t('live.rc.help')} status={status} stale={stale}>
-      <div className="grid gap-x-8 gap-y-2 sm:grid-cols-2">
-        {channels.map((raw, i) => {
-          const name = i18n.t('src.channel', { n: i + 1 });
-          const pct = `${i18n.formatNumber(rcPercent(raw))} %`;
-          return (
-            <div key={i} className="grid h-6 grid-cols-[6.5rem_1fr_3.5rem] items-center gap-3 text-sm">
-              <span className="flex min-w-0 items-baseline gap-1.5">
-                <span className="font-medium">{name}</span>
-                {usedBy[i + 1] && <span className="truncate text-xs text-muted-foreground">{usedBy[i + 1]}</span>}
-              </span>
-              <Bar value={raw} min={RC_MIN} mid={RC_MID} max={RC_MAX} label={name} valueText={pct} />
-              <span className="text-right font-mono tabular-nums" title={String(raw)}>
-                {pct}
-              </span>
-            </div>
-          );
-        })}
+    <LiveCard
+      id="rc"
+      title={i18n.t('live.rc.title')}
+      description={i18n.t('live.rc.help')}
+      status={status}
+      stale={stale}
+    >
+      <div className="@container">
+        <div className="grid gap-x-8 gap-y-2 @2xl:grid-cols-2">
+          {channels.map((raw, i) => {
+            const name = i18n.t('src.channel', { n: i + 1 });
+            const pct = `${i18n.formatNumber(rcPercent(raw))} %`;
+            return (
+              <div key={i} className="grid h-6 grid-cols-[6.5rem_1fr_3.5rem] items-center gap-3 text-sm">
+                <span className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="font-medium">{name}</span>
+                  {usedBy[i + 1] && <span className="truncate text-xs text-muted-foreground">{usedBy[i + 1]}</span>}
+                </span>
+                <Bar value={raw} min={RC_MIN} mid={RC_MID} max={RC_MAX} label={name} valueText={pct} />
+                <span className="text-right font-mono tabular-nums" title={String(raw)}>
+                  {pct}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </LiveCard>
   );
@@ -187,7 +184,17 @@ function channelUse(board: Board, i18n: Translator): Record<number, string> {
   return Object.fromEntries(Object.entries(use).map(([k, v]) => [k, v.join(', ')]));
 }
 
-function OutputsLiveCard({ info, board, data, stale }: { info: BoardInfo; board: Board; data: LiveData; stale: boolean }) {
+function OutputsLiveCard({
+  info,
+  board,
+  data,
+  stale,
+}: {
+  info: BoardInfo;
+  board: Board;
+  data: LiveData;
+  stale: boolean;
+}) {
   const i18n = useI18n();
   const slots = buildSlots(info, board.params);
   const us = i18n.t('unit.us');
@@ -211,7 +218,9 @@ function OutputsLiveCard({ info, board, data, stale }: { info: BoardInfo; board:
             const v = data.out?.us[slot.index];
             const marks =
               slot.kind === 'function'
-                ? slot.fields.filter((p) => p.name.endsWith('.min') || p.name.endsWith('.max')).map((p) => Number(p.value))
+                ? slot.fields
+                    .filter((p) => p.name.endsWith('.min') || p.name.endsWith('.max'))
+                    .map((p) => Number(p.value))
                 : [];
             const off = slot.kind === 'off' || v === 0;
             return (
@@ -247,10 +256,21 @@ function OutputsLiveCard({ info, board, data, stale }: { info: BoardInfo; board:
   );
 }
 
-function FieldCard({ group, values, stale }: { group: FieldGroup; values: LiveData['telem']; stale: boolean }) {
+function FieldCard({
+  group,
+  values,
+  stale,
+  marked,
+}: {
+  group: FieldGroup;
+  values: LiveData['telem'];
+  stale: boolean;
+  marked: boolean;
+}) {
   const i18n = useI18n();
+  const name = liveGroupLabel(i18n, group.id);
   return (
-    <LiveCard id={`g-${group.id}`} title={liveGroupLabel(i18n, group.id)} stale={stale}>
+    <LiveCard id={`g-${group.id}`} title={marked ? i18n.t('live.card', { name }) : name} stale={stale}>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm">
         {group.fields.map((f) => (
           <FieldRow key={f.name} field={f} value={values?.[f.name]} />
@@ -260,7 +280,7 @@ function FieldCard({ group, values, stale }: { group: FieldGroup; values: LiveDa
   );
 }
 
-function FieldRow({ field: f, value }: { field: LiveField; value: number | null | undefined }) {
+export function FieldRow({ field: f, value }: { field: LiveField; value: number | null | undefined }) {
   const i18n = useI18n();
   const missing = value === null;
   return (
@@ -268,8 +288,32 @@ function FieldRow({ field: f, value }: { field: LiveField; value: number | null 
       <dt className="text-muted-foreground">{fieldLabel(i18n, f)}</dt>
       <dd className="text-right font-mono tabular-nums" title={missing ? i18n.t('live.no_value') : undefined}>
         {formatField(i18n, f, value)}
-        {f.unit && !missing && value !== undefined && <span className="ml-1 text-muted-foreground">{unitLabel(i18n, f.unit)}</span>}
+        {f.unit && !missing && value !== undefined && (
+          <span className="ml-1 text-muted-foreground">{unitLabel(i18n, f.unit)}</span>
+        )}
       </dd>
     </>
+  );
+}
+
+// Receiving / failsafe / no frames, as `diag rx` tells them apart.
+export function RxPill({ rc }: { rc: RcFrame }) {
+  const i18n = useI18n();
+  const state = rxState(rc);
+  return (
+    <span
+      className={cn(
+        'rounded-md px-2 py-0.5 text-xs font-medium',
+        state === 'ok' && 'bg-success/15 text-success',
+        state === 'failsafe' && 'bg-warning/20 text-foreground',
+        state === 'no_frames' && 'bg-destructive/15 text-destructive',
+      )}
+    >
+      {state === 'no_frames'
+        ? i18n.t('live.rx.no_frames', {
+            s: i18n.formatNumber(Math.round(rc.age / 100) / 10),
+          })
+        : i18n.t(`live.rx.${state}`)}
+    </span>
   );
 }
