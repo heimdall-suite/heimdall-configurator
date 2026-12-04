@@ -35,6 +35,7 @@ export interface BoardInfo {
   i2c: string;
   slots: SlotInfo[];
   stream?: string[]; // groups this build can stream (helm#71); absent on older firmware
+  actions?: string[]; // `<target>.<action>` it can run as `cfg <target> <action>` (helm#135)
 }
 
 // ---- live data (helm#71: `cfg fields`, `cfg stream`) ----
@@ -86,6 +87,15 @@ export interface SetReply {
   min?: number;
   max?: number;
   value?: ParamValue; // what the board stores now (unchanged on failure)
+}
+
+// `cfg imu calibrate`'s reply (helm#135). `code` when not ok: moving or
+// tilted (rejected: try again), no_data, bad_reading or not_saved (failed).
+export interface ActionReply {
+  t: string;
+  target: string;
+  status: ReplyStatus;
+  code?: string;
 }
 
 export interface CfgMessage {

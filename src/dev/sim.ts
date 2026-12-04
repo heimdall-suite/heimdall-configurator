@@ -44,6 +44,8 @@ export const SIM_FIELDS: LiveField[] = [
 ];
 
 const GROUPS = ['rc', 'out', 'telem'] as const;
+// The simulated chip's tilt in the hull, in degrees: what calibration removes.
+const ATT_OFFSET = { pitch: 4, roll: -3 };
 type Group = (typeof GROUPS)[number];
 const KEEPALIVE_MS = 2000;
 
@@ -225,8 +227,9 @@ export class SimBoard implements Connectable {
       'temp.baro': null, // a FAILED chip
       'pitch.mode': this.rx !== 'ok' ? 0 : mode < 600 ? 0 : mode < 1400 ? 1 : 2, // forced Off in failsafe
       // A boat on a swell: slow pitch, a bigger, slower roll. Settles after 2 s.
-      'att.pitch': t < 2 ? null : 3 + 4 * Math.sin(t / 1.7) + 1.5 * Math.sin(t * 1.3),
-      'att.roll': t < 2 ? null : 9 * Math.sin(t / 2.9) + 2 * Math.sin(t * 0.9),
+      // Until calibrated, level is the chip's: off by ATT_OFFSET.
+      'att.pitch': t < 2 ? null : 3 + 4 * Math.sin(t / 1.7) + 1.5 * Math.sin(t * 1.3) + ATT_OFFSET.pitch - this.#num('imu.level.pitch', 0) / 100,
+      'att.roll': t < 2 ? null : 9 * Math.sin(t / 2.9) + 2 * Math.sin(t * 0.9) + ATT_OFFSET.roll - this.#num('imu.level.roll', 0) / 100,
       'sys.up': Math.floor(t),
       'sys.awake': 3 + 0.4 * Math.sin(t / 4),
     };
@@ -280,7 +283,37 @@ export class SimBoard implements Connectable {
     }
     if (live && sub === 'ping') return this.#json({ t: 'pong' });
     if (live && sub === 'stream') return this.#json(this.#stream(name ?? '', value));
+    if (sub === 'imu' && name === 'calibrate' && this.info.actions?.includes('imu.calibrate')) return this.#calibrate();
     return this.#json({ t: 'error', status: 'not_found', code: 'unknown_command' });
+  }
+
+  // What the next `cfg imu calibrate` answers; tests and the dev page set it.
+  calibrateResult: 'ok' | 'moving' | 'tilted' | 'no_data' = 'ok';
+
+  // Like helm#135: blocks ~2 s (realtime only), then saves a gyro bias and
+  // the level that zeroes the attitude's built-in offset.
+  #calibrate() {
+    const done = () => {
+      const code = this.calibrateResult;
+      if (code === 'ok') {
+        const set = (n: string, v: number) => {
+          const p = this.params.find((q) => q.name === n);
+          if (p) p.value = v;
+        };
+        set('imu.gyro.x', 120);
+        set('imu.gyro.y', -85);
+        set('imu.gyro.z', 40);
+        set('imu.level.pitch', ATT_OFFSET.pitch * 100);
+        set('imu.level.roll', ATT_OFFSET.roll * 100);
+        set('imu.calibrated', 1);
+      }
+      const status = code === 'ok' ? 'ok' : code === 'no_data' ? 'failed' : 'rejected';
+      this.#json({ t: 'calibrate', target: 'imu', status, ...(code === 'ok' ? {} : { code }) });
+      this.#lastCmd = this.now();
+      this.#flush();
+    };
+    if (this.#realtime) setTimeout(done, 2000);
+    else done();
   }
 
   #stream(groupArg: string, rateArg: string | undefined): StreamReply {

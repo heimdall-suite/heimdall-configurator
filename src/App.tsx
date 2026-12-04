@@ -6,8 +6,10 @@ import {
   DEFAULT_PAGE,
   dirtyByPage,
   fnOfPage,
+  navSection,
   isPageId,
   pageDef,
+  pageActions,
   pageFieldGroups,
   settingsGroupOf,
   pageRates,
@@ -27,6 +29,7 @@ import { OutputsLive, ReceiverLive } from './components/Live.tsx';
 import { LiveGroupCard, LiveGroupGrid } from './components/LiveGroup.tsx';
 import { FunctionPage } from './components/FunctionPage.tsx';
 import { FailsafePage } from './components/FailsafePage.tsx';
+import { ActionCard } from './components/Actions.tsx';
 import { pageLabel } from './components/labels.ts';
 
 export function App() {
@@ -109,6 +112,7 @@ export function App() {
 // The page in the URL hash (#outputs), so reload and back/forward keep it.
 function readHash(): PageId {
   const h = location.hash.slice(1);
+  if (h === 'sensors') return 'sensor-gps'; // the one Sensors page, before subpages
   return isPageId(h) ? h : DEFAULT_PAGE;
 }
 
@@ -141,16 +145,16 @@ function PageNav({
         {pages.map((p, i) => {
           const n = dirty[p] ?? 0;
           const active = p === current;
-          const isFn = fnOfPage(p) !== null;
-          const firstFn = isFn && fnOfPage(pages[i - 1] ?? '') === null;
+          const section = navSection(p);
+          const first = section !== null && section !== navSection(pages[i - 1] ?? 'other');
           return (
             <Fragment key={p}>
-              {firstFn && (
+              {first && (
                 <li
                   aria-hidden="true"
                   className="hidden px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground md:block"
                 >
-                  {i18n.t('page.functions')}
+                  {i18n.t(`page.${section}`)}
                 </li>
               )}
               <li>
@@ -160,7 +164,7 @@ function PageNav({
                   className={cn(
                     'flex items-center gap-2 px-3 py-2 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
                     '-mb-px border-b-2 md:mb-0 md:rounded-md md:border-b-0',
-                    isFn && 'md:pl-6',
+                    section && 'md:pl-6',
                     active
                       ? 'border-primary text-foreground md:bg-muted'
                       : 'border-transparent text-muted-foreground hover:text-foreground md:hover:bg-muted/50',
@@ -206,6 +210,9 @@ function Page({ page, board, live, showHidden }: { page: PageId; board: Board; l
   return (
     <>
       {live.error && <Alert variant="destructive">{i18n.t(live.error)}</Alert>}
+      {pageActions(page, info).map((a) => (
+        <ActionCard key={a} id={a} board={board} />
+      ))}
       {def.outputs && <OutputsCard info={info} board={board} />}
       {groups.map((g) => {
         const fg = fieldGroups.find((x) => settingsGroupOf(x.id) === g.id);
