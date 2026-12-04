@@ -30,6 +30,7 @@ export interface BoardInfo {
   proto: number;
   board: string;
   fw: string;
+  reset?: string; // why it last started: power-on, software, watchdog, brownout... (board_reset_cause)
   servos: number;
   uart: string;
   i2c: string;

@@ -52,11 +52,12 @@ test('live field groups sit with the settings of the same name, the rest on Tele
 
 test('each page streams its own group plus telem, and only what the board offers', () => {
   assert.deepEqual(pageStream('receiver', live.stream), ['rc', 'telem']);
-  assert.deepEqual(pageStream('outputs', live.stream), ['out', 'telem']);
-  assert.deepEqual(pageStream('sensor-gps', live.stream), ['telem']);
+  assert.deepEqual(pageStream('outputs', live.stream), ['rc', 'out', 'telem']); // rc: the status bar's receiver
+  assert.deepEqual(pageStream('sensor-gps', live.stream), ['rc', 'telem']);
   assert.deepEqual(pageStream('fn-pitch', live.stream), ['rc', 'out', 'telem']); // the preview's live dot
   assert.deepEqual(pageRates('fn-pitch'), { telem: 10 }); // mode follows the switch within ~100 ms
-  assert.deepEqual(pageRates('telemetry'), {});
+  assert.deepEqual(pageRates('telemetry'), { rc: 2 }); // rc only for the status bar
+  assert.deepEqual(pageRates('receiver'), {}); // its channel bars get the full rate
   assert.deepEqual(pageStream('receiver', ['out']), []);
   assert.deepEqual(pageStream('receiver', undefined), []);
 });
@@ -135,8 +136,8 @@ test('attitude sits on the IMU page with the att.* settings, at 25 Hz for the ho
   assert.equal(pageOfFieldGroup('attitude'), 'sensor-imu');
   assert.equal(settingsGroupOf('attitude'), 'imu'); // first on the IMU page
   assert.equal(settingsGroupOf('gps'), 'gps');
-  assert.deepEqual(pageRates('sensor-imu'), { telem: 25 }); // the horizon: the firmware's top rate
-  assert.deepEqual(pageRates('sensor-gps'), {});
+  assert.deepEqual(pageRates('sensor-imu'), { rc: 2, telem: 25 }); // the horizon: the firmware's top rate
+  assert.deepEqual(pageRates('sensor-gps'), { rc: 2 });
   assert.ok(!pageFieldGroups('telemetry', SIM_FIELDS).some((g) => g.id === 'attitude'));
 });
 

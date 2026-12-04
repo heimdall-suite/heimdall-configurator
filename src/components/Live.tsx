@@ -296,7 +296,7 @@ export function RxPill({ rc }: { rc: RcFrame }) {
     >
       {state === 'no_frames'
         ? i18n.t('live.rx.no_frames', {
-            s: i18n.formatNumber(Math.round(rc.age / 100) / 10),
+            s: i18n.formatNumber(Math.round(rc.age / 1000)),
           })
         : i18n.t(`live.rx.${state}`)}
     </span>
