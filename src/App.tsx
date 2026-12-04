@@ -30,6 +30,7 @@ import { LiveGroupCard, LiveGroupGrid } from './components/LiveGroup.tsx';
 import { FunctionPage } from './components/FunctionPage.tsx';
 import { FailsafePage } from './components/FailsafePage.tsx';
 import { ActionCard } from './components/Actions.tsx';
+import { StatusBar } from './components/StatusBar.tsx';
 import { pageLabel } from './components/labels.ts';
 
 export function App() {
@@ -75,9 +76,11 @@ export function App() {
   }, [board.dirtyCount]);
 
   return (
-    <div className={cn('min-h-dvh', board.info ? 'pb-32 sm:pb-20' : 'pb-8')}>
+    // A flex column, so the sticky action bar sits at the bottom of a short page
+    // and takes its own room on a long one, however tall its status row gets.
+    <div className={cn('flex min-h-dvh flex-col', !board.info && 'pb-8')}>
       <Header board={board} supported={supported} />
-      <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-4">
         <Notices board={board} />
         {!supported && !board.info ? (
           <Empty>{i18n.t('browser.unsupported')}</Empty>
@@ -104,7 +107,7 @@ export function App() {
           </>
         )}
       </main>
-      {board.info && <ActionBar board={board} />}
+      {board.info && <ActionBar board={board} live={live} />}
     </div>
   );
 }
@@ -287,11 +290,8 @@ function Header({ board, supported }: { board: Board; supported: boolean }) {
 function Identity({ board }: { board: Board }) {
   const i18n = useI18n();
   if (!board.info) return null;
-  const items: [string, string][] = [
-    ['board.board', board.info.board],
-    ['board.fw', board.info.fw],
-    ['board.servos', i18n.formatNumber(board.info.servos)],
-  ];
+  // Board and firmware are in the status bar.
+  const items: [string, string][] = [['board.servos', i18n.formatNumber(board.info.servos)]];
   return (
     <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
       {items.map(([k, v]) => (
@@ -330,7 +330,7 @@ function Notices({ board }: { board: Board }) {
   );
 }
 
-function ActionBar({ board }: { board: Board }) {
+function ActionBar({ board, live }: { board: Board; live: Live }) {
   const i18n = useI18n();
   const n = board.dirtyCount;
   const label =
@@ -339,7 +339,10 @@ function ActionBar({ board }: { board: Board }) {
   // write of an older edit behind it would undo that.
   const busy = board.writing || board.acting !== null || board.status !== 'connected';
   return (
-    <footer className="fixed inset-x-0 bottom-0 border-t bg-card/95 backdrop-blur">
+    <footer className="sticky bottom-0 border-t bg-card/95 backdrop-blur">
+      <div className="mx-auto max-w-6xl px-4">
+        <StatusBar board={board} live={live} />
+      </div>
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-sm text-muted-foreground" aria-live="polite">
           {label}

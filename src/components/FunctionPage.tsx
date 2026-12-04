@@ -5,7 +5,7 @@
 import { useI18n } from '@/i18n/context.tsx';
 import type { Board } from '@/hooks/useBoard.ts';
 import type { Live } from '@/hooks/useLive.ts';
-import { RC_MAX, RC_MID, RC_MIN, formatField, isStale, rcPercent } from '@/lib/live.ts';
+import { RC_MAX, RC_MID, RC_MIN, formatField, isStale, rcPercent, uptime } from '@/lib/live.ts';
 import { buildSlots, currentNumber, fnSection, groupOf, type Slot } from '@/lib/model.ts';
 import type { LiveField, Param } from '@/lib/types.ts';
 import { cn } from '@/lib/utils.ts';
@@ -121,7 +121,7 @@ function LiveCheck({
       id={`check-${fn}`}
       title={i18n.t('fn.live')}
       description={i18n.t('fn.live.help', { fn: name })}
-      status={rc ? <RxPill rc={rc} /> : undefined}
+      status={rc ? <RxPill rc={rc} up={uptime(live.data, live.now)} /> : undefined}
       stale={isStale(live.data, 'rc', live.now) && telemStale}
     >
       <div className="grid grid-cols-[minmax(7rem,11rem)_1fr_4.5rem] items-center gap-x-3 gap-y-3 text-sm">

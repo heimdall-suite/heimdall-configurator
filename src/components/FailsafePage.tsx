@@ -5,7 +5,7 @@
 import { useI18n } from '@/i18n/context.tsx';
 import type { Board } from '@/hooks/useBoard.ts';
 import type { Live } from '@/hooks/useLive.ts';
-import { isStale, rxState } from '@/lib/live.ts';
+import { isStale, rxState, uptime } from '@/lib/live.ts';
 import { FUNCTIONS, anyDirty, buildSlots, currentNumber, type Slot } from '@/lib/model.ts';
 import type { Translator } from '@/lib/i18n.ts';
 import type { Param } from '@/lib/types.ts';
@@ -148,6 +148,7 @@ function FailsafeTest({ slots, board, live }: { slots: Slot[]; board: Board; liv
   const i18n = useI18n();
   const rc = live.data.rc;
   const lost = rc ? rxState(rc) !== 'ok' : false;
+  const up = uptime(live.data, live.now);
   const shown = slots.filter((s) => s.kind !== 'off');
   // The written source, not an unwritten choice: that's what the board runs.
   const written = buildSlots(board.info!, board.params);
@@ -156,7 +157,7 @@ function FailsafeTest({ slots, board, live }: { slots: Slot[]; board: Board; liv
       id="fs-test"
       title={i18n.t('fs.check')}
       description={i18n.t('fs.check.help')}
-      status={rc ? <RxPill rc={rc} /> : undefined}
+      status={rc ? <RxPill rc={rc} up={up} /> : undefined}
       stale={isStale(live.data, 'rc', live.now)}
     >
       <p

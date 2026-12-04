@@ -90,11 +90,16 @@ export function pageFieldGroups(page: PageId, fields: LiveField[]): FieldGroup[]
 }
 
 // Stream groups to subscribe while `page` is shown: its own fast groups, plus
-// telem (5 Hz, cheap) so its field cards fill in. Only what the board offers.
+// telem (5 Hz, cheap) and rc on every page for the status bar's uptime, load,
+// temperatures and receiver state. Only what the board offers.
 export function pageStream(page: PageId, offered: string[] = []): string[] {
   const own = pageDef(page).stream;
-  return offered.filter((g) => own.includes(g) || g === 'telem');
+  return offered.filter((g) => own.includes(g) || g === 'telem' || g === 'rc');
 }
+
+// rc on a page that doesn't show the channels: only for the status bar's
+// receiver state, so slowly. Failsafe and a lost link still show within 0.5 s.
+export const RC_STATUS_HZ = 2;
 
 // Rates other than the defaults (live.ts RATES). A function page checks the
 // mode switch against the board's reported mode, which comes with telem:
@@ -102,8 +107,9 @@ export function pageStream(page: PageId, offered: string[] = []): string[] {
 // horizon, which follows the board's hand-held movements: it gets the
 // firmware's top rate (CFG_STREAM_MAX_HZ, 25 Hz; the IMU is sampled at 50).
 export function pageRates(page: PageId): Record<string, number> {
-  if (page === 'sensor-imu') return { telem: 25 };
-  return fnOfPage(page) ? { telem: 10 } : {};
+  const rc: Record<string, number> = pageDef(page).stream.includes('rc') ? {} : { rc: RC_STATUS_HZ };
+  if (page === 'sensor-imu') return { ...rc, telem: 25 };
+  return fnOfPage(page) ? { ...rc, telem: 10 } : rc;
 }
 
 // Pages with something on them for this board, in nav order. Before the

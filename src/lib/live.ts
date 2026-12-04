@@ -56,6 +56,13 @@ export function isStale(data: LiveData, group: keyof LiveData['at'], now: number
   return at === undefined || now - at > STALE_MS;
 }
 
+// The board's uptime (`sys.up`, s) while telem is fresh, for rxState: a
+// frozen one beside a growing rc age would turn a lost link into none.
+export function uptime(data: LiveData, now: number): number | null {
+  const up = data.telem?.['sys.up'];
+  return typeof up === 'number' && !isStale(data, 'telem', now) ? up : null;
+}
+
 export interface FieldGroup {
   id: string;
   fields: LiveField[];
@@ -83,13 +90,19 @@ export function rcPercent(raw: number): number {
   return Math.round(((raw - RC_MID) / (RC_MAX - RC_MID)) * 100);
 }
 
-export type RxState = 'ok' | 'failsafe' | 'no_frames';
+export type RxState = 'ok' | 'failsafe' | 'no_frames' | 'none';
 
 // Same reading as `diag rx`: a receiver in failsafe still sends frames (age
 // stays low) with its failsafe bit set; a dead link sends nothing.
+// `age` counts from boot until the first frame, so with the uptime (`sys.up`,
+// whole seconds) a link that never came up reads as no receiver at all. A
+// receiver lost within those first seconds reads the same.
 export const NO_FRAMES_MS = 500;
-export function rxState(rc: RcFrame): RxState {
-  if (rc.age > NO_FRAMES_MS) return 'no_frames';
+const NEVER_SLACK_S = 2; // sys.up is whole seconds, and rc and telem arrive apart
+export function rxState(rc: RcFrame, upS?: number | null): RxState {
+  if (rc.age > NO_FRAMES_MS) {
+    return upS != null && rc.age / 1000 >= upS - NEVER_SLACK_S ? 'none' : 'no_frames';
+  }
   return rc.fs ? 'failsafe' : 'ok';
 }
 
