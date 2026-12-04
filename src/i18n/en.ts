@@ -283,6 +283,7 @@ const en = {
   'error.flash_write': 'The board couldn’t save the value. Nothing was changed.',
   'error.timeout': 'No reply from the board.',
   'error.closed': 'The connection was lost.',
+  'error.stream_rejected': 'The board wouldn’t send live data. Is the firmware up to date?',
   'error.bad_reply': 'The board sent an unexpected reply.',
   'error.generic': 'Error: {code}',
 } as const;

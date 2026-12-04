@@ -205,8 +205,10 @@ function Page({ page, board, live, showHidden }: { page: PageId; board: Board; l
   const groups = buildGroups(board.params, { showHidden }).filter((g) => def.params.includes(g.id));
   const fieldGroups = offered.has('telem') ? pageFieldGroups(page, live.fields) : [];
   const rc = def.stream.includes('rc') && offered.has('rc');
-  // The receiver's channels go beside its settings: move a stick, see it.
-  const rcBeside = rc && groups.length > 0 ? groups[0].id : null;
+  // The receiver's channels go beside its settings (move a stick, see it):
+  // the first group that no live field group already sits beside.
+  const paired = (id: string) => fieldGroups.some((x) => settingsGroupOf(x.id) === id);
+  const rcBeside = rc ? (groups.find((g) => !paired(g.id))?.id ?? null) : null;
   return (
     <>
       {live.error && <Alert variant="destructive">{i18n.t(live.error)}</Alert>}
@@ -315,7 +317,7 @@ function Notices({ board }: { board: Board }) {
           {!rebooting && (
             <Button
               size="sm"
-              disabled={board.writing || board.dirtyCount > 0}
+              disabled={board.writing || board.acting !== null || board.dirtyCount > 0}
               title={board.dirtyCount > 0 ? i18n.t('reboot.blocked') : undefined}
               onClick={() => void board.reboot()}
             >
@@ -333,7 +335,9 @@ function ActionBar({ board }: { board: Board }) {
   const n = board.dirtyCount;
   const label =
     n === 0 ? i18n.t('changes.none') : n === 1 ? i18n.t('changes.count.one') : i18n.t('changes.count', { n });
-  const busy = board.writing || board.status !== 'connected';
+  // Not during an action: calibration rewrites imu.* on the board, and a
+  // write of an older edit behind it would undo that.
+  const busy = board.writing || board.acting !== null || board.status !== 'connected';
   return (
     <footer className="fixed inset-x-0 bottom-0 border-t bg-card/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
