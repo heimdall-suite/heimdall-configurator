@@ -3,11 +3,11 @@
 // Signs as the firmware's: pitch bow up positive, roll right side down
 // positive. Drawn here (no dependency), with fixed instrument colours in
 // both themes, like a real gauge.
-import { useId } from 'react';
+import { useEffect, useId, useRef, type RefObject } from 'react';
 import { useI18n } from '@/i18n/context.tsx';
 import type { Live } from '@/hooks/useLive.ts';
 import { isStale, type FieldGroup } from '@/lib/live.ts';
-import { C, R, PX_PER_DEG, horizonTransform } from '@/lib/horizon.ts';
+import { C, R, PX_PER_DEG, easeAttitude, horizonTransform, settled, type Attitude } from '@/lib/horizon.ts';
 import { cn } from '@/lib/utils.ts';
 import { FieldRow, LiveCard } from './Live.tsx';
 import { liveGroupLabel } from './labels.ts';
@@ -16,19 +16,63 @@ const LADDER = [-50, -40, -30, -20, -10, -5, 5, 10, 20, 30, 40, 50];
 const LADDER_R = R - 18; // inside the roll marks and the pointer
 const ROLL_MARKS = [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60];
 
+// Moves the `refs` elements to the latest attitude, easing toward it on every
+// display frame (easeAttitude) instead of restarting a CSS transition per
+// reading, which stutters because readings arrive unevenly. Writes the
+// transform straight to the elements: no React render per frame. Stops once
+// it has caught up; with reduced motion it jumps.
+function useHorizonMotion(refs: RefObject<SVGGElement | null>[], target: Attitude) {
+  const goal = useRef(target);
+  const shown = useRef<Attitude | null>(null);
+  const frame = useRef(0);
+  const last = useRef(0);
+
+  useEffect(() => {
+    goal.current = { pitch: target.pitch, roll: target.roll };
+    const draw = (a: Attitude) => {
+      shown.current = a;
+      const t = horizonTransform(a.pitch, a.roll);
+      for (const r of refs) if (r.current) r.current.style.transform = t;
+    };
+    if (shown.current === null || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+      draw(goal.current);
+      return;
+    }
+    if (frame.current) return; // already easing: it heads for the new goal
+    last.current = performance.now();
+    const tick = (now: number) => {
+      const next = easeAttitude(shown.current ?? goal.current, goal.current, now - last.current);
+      last.current = now;
+      if (settled(next, goal.current)) {
+        draw(goal.current);
+        frame.current = 0;
+        return;
+      }
+      draw(next);
+      frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+  }, [refs, target.pitch, target.roll]);
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+}
+
 export function Horizon({ pitch, roll, className }: { pitch: number | null; roll: number | null; className?: string }) {
   const i18n = useI18n();
   const known = pitch !== null && roll !== null;
   const deg = (v: number) => `${i18n.formatNumber(Math.round(v * 10) / 10)}°`;
   const label = known ? i18n.t('horizon.label', { pitch: deg(pitch), roll: deg(roll) }) : i18n.t('horizon.settling');
   const id = useId();
-  const motion = cn(
-    'motion-safe:transition-transform motion-safe:duration-100 motion-safe:ease-linear',
-    !known && 'opacity-40',
-  );
+  const sky = useRef<SVGGElement>(null);
+  const ladder = useRef<SVGGElement>(null);
+  const moving = useRef([sky, ladder]).current;
+  useHorizonMotion(moving, { pitch: known ? pitch : 0, roll: known ? roll : 0 });
+  const motion = cn(!known && 'opacity-40');
   // Units of the view box: transform-box view-box makes 1px one unit there.
+  // The transform itself comes from useHorizonMotion.
   const style = {
-    transform: horizonTransform(known ? pitch : 0, known ? roll : 0),
     transformBox: 'view-box',
     transformOrigin: `${C}px ${C}px`,
   } as const;
@@ -45,7 +89,7 @@ export function Horizon({ pitch, roll, className }: { pitch: number | null; roll
       </defs>
       <circle cx={C} cy={C} r={98} fill="#1f2328" stroke="#5b636d" strokeWidth={1.5} />
       <g clipPath={`url(#${id}-window)`}>
-        <g style={style} className={motion}>
+        <g ref={sky} style={style} className={motion}>
           <rect x={-200} y={-400} width={600} height={400 + C} fill="#3a86c8" />
           <rect x={-200} y={C} width={600} height={500} fill="#8b5a2b" />
           <line x1={-200} y1={C} x2={400} y2={C} stroke="#fff" strokeWidth={1.5} />
@@ -64,7 +108,7 @@ export function Horizon({ pitch, roll, className }: { pitch: number | null; roll
         </g>
       </g>
       <g clipPath={`url(#${id}-ladder)`}>
-        <g style={style} className={motion}>
+        <g ref={ladder} style={style} className={motion}>
           {LADDER.map((d) => {
             const y = C - d * PX_PER_DEG;
             const half = d % 10 === 0 ? 22 : 10;

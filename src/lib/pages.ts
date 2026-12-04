@@ -17,6 +17,7 @@ export interface PageDef {
   outputs?: boolean; // the output slot table
   failsafe?: boolean; // out<N>.fs/fs_value, per output
   stream: string[]; // fast stream groups the page shows (telem comes on every page)
+  actions?: string[]; // board actions it offers, where `cfg info` lists them (imu.calibrate)
 }
 
 const AREAS: readonly PageDef[] = [
@@ -35,7 +36,7 @@ export const DEFAULT_PAGE: PageId = 'outputs';
 const SENSORS: readonly PageDef[] = [
   { id: 'sensor-gps', params: ['gps'], stream: [] },
   { id: 'sensor-mag', params: ['mag'], stream: [] },
-  { id: 'sensor-imu', params: ['imu', 'att'], stream: [] },
+  { id: 'sensor-imu', params: ['imu', 'att'], stream: [], actions: ['imu.calibrate'] },
   { id: 'sensor-baro', params: ['baro'], stream: [] },
 ];
 
@@ -98,9 +99,11 @@ export function pageStream(page: PageId, offered: string[] = []): string[] {
 // Rates other than the defaults (live.ts RATES). A function page checks the
 // mode switch against the board's reported mode, which comes with telem:
 // 10 Hz keeps that within ~100 ms of the channel bars. The IMU page has the
-// horizon, which needs 10 Hz to move smoothly.
+// horizon, which follows the board's hand-held movements: it gets the
+// firmware's top rate (CFG_STREAM_MAX_HZ, 25 Hz; the IMU is sampled at 50).
 export function pageRates(page: PageId): Record<string, number> {
-  return fnOfPage(page) || page === 'sensor-imu' ? { telem: 10 } : {};
+  if (page === 'sensor-imu') return { telem: 25 };
+  return fnOfPage(page) ? { telem: 10 } : {};
 }
 
 // Pages with something on them for this board, in nav order. Before the
@@ -128,6 +131,12 @@ export function visiblePages(
       return pageFieldGroups(p.id, fields).length > 0;
     })
     .map((p) => p.id);
+}
+
+// The actions `page` offers that this board can run.
+export function pageActions(page: PageId, info: BoardInfo): string[] {
+  const has = new Set(info.actions ?? []);
+  return (pageDef(page).actions ?? []).filter((a) => has.has(a));
 }
 
 // Unwritten edits per page, for the nav.

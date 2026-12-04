@@ -24,7 +24,8 @@ them, what the board reports live for that area: receiver channels,
 output pulses, and telemetry/diagnostics cards (battery, GPS, temperatures,
 ...) built from the board's own field catalogue. The IMU page has an
 artificial horizon from the attitude estimator (helm#49), next to the IMU
-settings, with the `att.*` settings below. The live parts need firmware
+settings, with the `att.*` settings below, and a Calibrate button where the
+firmware offers it (`cfg imu calibrate`, heimdall-helm#135). The live parts need firmware
 that can stream
 ([heimdall-helm#71](https://github.com/heimdall-suite/heimdall-helm/issues/71),
 not written yet), so for now they run against the simulated board.

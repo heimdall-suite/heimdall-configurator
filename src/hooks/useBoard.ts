@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { CfgClient, CfgError, SUPPORTED_PROTO } from '@/lib/cfg.ts';
 import { WebSerialTransport } from '@/lib/serial.ts';
 import { draftValue, isDirty, isValidDraft, needsReboot, writeEdits, type Edit } from '@/lib/model.ts';
-import type { BoardInfo, Connectable, Param, SetReply } from '@/lib/types.ts';
+import type { ActionReply, BoardInfo, Connectable, Param, SetReply } from '@/lib/types.ts';
 import type { Args } from '@/lib/i18n.ts';
 import { sleep } from '@/lib/utils.ts';
 
@@ -86,6 +86,9 @@ export function useBoard() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [rebootNeeded, setRebootNeeded] = useState(false);
   const [writing, setWriting] = useState(false);
+  // An action running (`imu.calibrate`), and each action's last reply.
+  const [acting, setActing] = useState<string | null>(null);
+  const [actionReplies, setActionReplies] = useState<Record<string, ActionReply | { error: string }>>({});
   const conn = useRef<Connection | null>(null);
   const rebootWait = useRef<(() => void) | null>(null);
 
@@ -96,6 +99,7 @@ export function useBoard() {
     setDrafts({});
     setReplies({});
     setRebootNeeded(false);
+    setActionReplies({});
   }
 
   function applyLoaded(l: Loaded) {
@@ -213,6 +217,29 @@ export function useBoard() {
     if (needsReboot(params, result)) setRebootNeeded(true);
   }
 
+  // Runs a board action. Calibration rewrites params (imu.gyro.*, imu.level.*,
+  // imu.calibrated) on the board, so they're read again; an unwritten edit to
+  // one of those would undo it, so those drafts go.
+  async function runAction(id: string) {
+    const c = conn.current;
+    if (!c || acting || writing || status !== 'connected') return;
+    setActing(id);
+    setActionReplies((r) => omit(r, id));
+    try {
+      const reply = await c.client.action(id);
+      setActionReplies((r) => ({ ...r, [id]: reply }));
+      if (reply.status === 'ok') {
+        const fresh = await c.client.params();
+        const prefix = `${id.split('.')[0]}.`;
+        setParams(fresh);
+        setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([n]) => !n.startsWith(prefix))));
+      }
+    } catch (e) {
+      setActionReplies((r) => ({ ...r, [id]: { error: `error.${e instanceof CfgError ? e.code : 'closed'}` } }));
+    }
+    setActing(null);
+  }
+
   async function reboot() {
     const c = conn.current;
     if (!c || status === 'rebooting') return;
@@ -276,6 +303,8 @@ export function useBoard() {
     notice,
     rebootNeeded,
     writing,
+    acting,
+    actionReplies,
     dirtyCount,
     invalidCount,
     client: () => conn.current?.client ?? null,
@@ -286,6 +315,7 @@ export function useBoard() {
     revert,
     write,
     reboot,
+    runAction,
   };
 }
 

@@ -9,6 +9,7 @@ import {
   navSection,
   isPageId,
   pageDef,
+  pageActions,
   pageFieldGroups,
   settingsGroupOf,
   pageRates,
@@ -28,6 +29,7 @@ import { OutputsLive, ReceiverLive } from './components/Live.tsx';
 import { LiveGroupCard, LiveGroupGrid } from './components/LiveGroup.tsx';
 import { FunctionPage } from './components/FunctionPage.tsx';
 import { FailsafePage } from './components/FailsafePage.tsx';
+import { ActionCard } from './components/Actions.tsx';
 import { pageLabel } from './components/labels.ts';
 
 export function App() {
@@ -208,6 +210,9 @@ function Page({ page, board, live, showHidden }: { page: PageId; board: Board; l
   return (
     <>
       {live.error && <Alert variant="destructive">{i18n.t(live.error)}</Alert>}
+      {pageActions(page, info).map((a) => (
+        <ActionCard key={a} id={a} board={board} />
+      ))}
       {def.outputs && <OutputsCard info={info} board={board} />}
       {groups.map((g) => {
         const fg = fieldGroups.find((x) => settingsGroupOf(x.id) === g.id);
