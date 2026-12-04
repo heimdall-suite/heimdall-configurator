@@ -61,9 +61,13 @@ export function useLive(board: Board, groups: string[], rates: Record<string, nu
       },
     });
     const tick = setInterval(() => setNow(performance.now()), 500);
+    let current = true; // false once the page moved on: its errors aren't this page's
     setError(null);
-    session.start().catch((e: unknown) => setError(`error.${e instanceof CfgError ? e.code : 'closed'}`));
+    session.start().catch((e: unknown) => {
+      if (current) setError(`error.${e instanceof CfgError ? e.code : 'closed'}`);
+    });
     return () => {
+      current = false;
       cancelAnimationFrame(frame);
       clearInterval(tick);
       void session.stop();

@@ -20,9 +20,14 @@ export function createDevBoard(): SimBoard {
   const board = new SimBoard(info, params, { live: true, realtime: true });
   board.info.actions = ['imu.calibrate']; // helm#135
   // Show every receiver state now and then: 34 s ok, 3 s failsafe, 3 s silent.
-  setInterval(() => {
+  const cycle = setInterval(() => {
     const s = (performance.now() / 1000) % 40;
     board.rx = s < 34 ? 'ok' : s < 37 ? 'failsafe' : 'no_frames';
   }, 250);
+  const close = board.close.bind(board);
+  board.close = () => {
+    clearInterval(cycle); // or each reconnect would add one
+    return close();
+  };
   return board;
 }

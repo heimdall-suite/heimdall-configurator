@@ -186,7 +186,7 @@ export function useBoard() {
 
   async function write() {
     const c = conn.current;
-    if (!c || writing) return;
+    if (!c || writing || acting) return;
     const edits: Edit[] = [];
     for (const [name, raw] of Object.entries(drafts)) {
       const p = params.find((q) => q.name === name);
@@ -225,24 +225,29 @@ export function useBoard() {
     if (!c || acting || writing || status !== 'connected') return;
     setActing(id);
     setActionReplies((r) => omit(r, id));
+    // Disconnected, or another board, by the time a reply comes: not its result.
+    const same = () => conn.current === c;
     try {
       const reply = await c.client.action(id);
-      setActionReplies((r) => ({ ...r, [id]: reply }));
+      if (same()) setActionReplies((r) => ({ ...r, [id]: reply }));
       if (reply.status === 'ok') {
         const fresh = await c.client.params();
         const prefix = `${id.split('.')[0]}.`;
-        setParams(fresh);
-        setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([n]) => !n.startsWith(prefix))));
+        if (same()) {
+          setParams(fresh);
+          setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([n]) => !n.startsWith(prefix))));
+        }
       }
     } catch (e) {
-      setActionReplies((r) => ({ ...r, [id]: { error: `error.${e instanceof CfgError ? e.code : 'closed'}` } }));
+      const error = `error.${e instanceof CfgError ? e.code : 'closed'}`;
+      if (same()) setActionReplies((r) => ({ ...r, [id]: { error } }));
     }
     setActing(null);
   }
 
   async function reboot() {
     const c = conn.current;
-    if (!c || status === 'rebooting') return;
+    if (!c || status === 'rebooting' || acting) return;
     setStatus('rebooting');
     setNotice(null);
     const usb = c.transport instanceof WebSerialTransport ? c.transport.port.getInfo() : null;

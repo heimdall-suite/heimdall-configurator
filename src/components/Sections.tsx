@@ -1,6 +1,6 @@
 // The editor's cards: output slots as a table, everything else grouped by prefix.
 import { useI18n } from '@/i18n/context.tsx';
-import { buildSlots, hasRange, type Group, type Slot } from '@/lib/model.ts';
+import { anyDirty, buildSlots, hasRange, type Group, type Slot } from '@/lib/model.ts';
 import type { Board } from '@/hooks/useBoard.ts';
 import type { BoardInfo, Param } from '@/lib/types.ts';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.tsx';
@@ -112,7 +112,11 @@ export function OutputsCard({ info, board }: { info: BoardInfo; board: Board }) 
                     sourceLabel(i18n, slot)
                   )}
                 </TableCell>
-                {slot.kind !== 'function' ? (
+                {slot.kind !== 'function' &&
+                !anyDirty(
+                  cols.map((c) => slot.fields.find((f) => f.name === `out${slot.index}.${c}`)),
+                  board.drafts,
+                ) ? (
                   <TableCell colSpan={cols.length} className="text-muted-foreground italic">
                     {i18n.t(slot.kind === 'off' ? 'outputs.off_note' : 'outputs.passthrough_note')}
                   </TableCell>

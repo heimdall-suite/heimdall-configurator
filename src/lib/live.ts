@@ -2,7 +2,7 @@
 // stream alive and unsubscribes, plus the pure helpers the Live page renders
 // with. As with params, the board describes its values (`cfg fields`) and
 // this only lays them out: no field names are known here.
-import type { CfgClient } from './cfg.ts';
+import { CfgError, type CfgClient } from './cfg.ts';
 import type { CfgMessage, LiveField, OutFrame, RcFrame, TelemValues } from './types.ts';
 import type { Translator } from './i18n.ts';
 
@@ -152,6 +152,7 @@ export class LiveSession {
   #data: LiveData = EMPTY_LIVE;
   #timer: unknown = null;
   #stopped = false;
+  #pinging = false;
   #handler: ((msg: CfgMessage) => void) | null = null;
 
   constructor(client: Client, opt: SessionOptions) {
@@ -186,7 +187,16 @@ export class LiveSession {
       this.#opt.onChange(this.#data);
     };
     c.onStream = this.#handler;
-    this.#timer = this.#opt.setInterval(() => void c.ping().catch(() => {}), PING_MS);
+    // One ping at a time: while the board doesn't answer, a ping waits up to
+    // 2 s for its reply, and queuing one a second behind it would pile up.
+    this.#timer = this.#opt.setInterval(() => {
+      if (this.#pinging) return;
+      this.#pinging = true;
+      void c
+        .ping()
+        .catch(() => {})
+        .finally(() => (this.#pinging = false));
+    }, PING_MS);
     // One command per rate: rc,out together, telem on its own.
     const byRate = new Map<number, string[]>();
     for (const g of offered) {
@@ -195,7 +205,11 @@ export class LiveSession {
     }
     for (const [hz, groups] of byRate) {
       if (this.#stopped) return;
-      await c.stream(groups, hz);
+      const reply = await c.stream(groups, hz);
+      // Otherwise the page would just wait for data that never comes.
+      if (reply.status !== 'ok') {
+        throw new CfgError('stream_rejected', `${reply.code ?? reply.status} ${reply.group ?? ''}`);
+      }
     }
   }
 

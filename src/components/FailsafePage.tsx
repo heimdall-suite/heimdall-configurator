@@ -6,7 +6,7 @@ import { useI18n } from '@/i18n/context.tsx';
 import type { Board } from '@/hooks/useBoard.ts';
 import type { Live } from '@/hooks/useLive.ts';
 import { isStale, rxState } from '@/lib/live.ts';
-import { FUNCTIONS, buildSlots, currentNumber, type Slot } from '@/lib/model.ts';
+import { FUNCTIONS, anyDirty, buildSlots, currentNumber, type Slot } from '@/lib/model.ts';
 import type { Translator } from '@/lib/i18n.ts';
 import type { Param } from '@/lib/types.ts';
 import { cn } from '@/lib/utils.ts';
@@ -103,12 +103,12 @@ function FailsafeRow({ slot, board }: { slot: Slot; board: Board }) {
         {slot.label}
       </TableHead>
       <TableCell className="align-middle whitespace-nowrap">{sourceLabel(i18n, slot)}</TableCell>
-      {slot.kind === 'off' ? (
+      {slot.kind === 'off' && !anyDirty([fs, value], board.drafts) ? (
         muted(i18n.t('fs.off'), 2)
       ) : (
         <>
           <ParamCell param={fs} board={board} />
-          {fs && value && currentNumber(fs, board.drafts) === FS_VALUE ? (
+          {fs && value && (currentNumber(fs, board.drafts) === FS_VALUE || anyDirty([value], board.drafts)) ? (
             <ValueCell param={value} slot={slot} board={board} />
           ) : (
             muted(i18n.t('fs.value.unused'))

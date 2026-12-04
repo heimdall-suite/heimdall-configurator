@@ -282,6 +282,7 @@ const sv: Record<MessageKey, string> = {
   'error.flash_write': 'Kortet kunde inte spara värdet. Inget ändrades.',
   'error.timeout': 'Inget svar från kortet.',
   'error.closed': 'Anslutningen bröts.',
+  'error.stream_rejected': 'Kortet ville inte skicka livedata. Är firmwaren uppdaterad?',
   'error.bad_reply': 'Kortet skickade ett oväntat svar.',
   'error.generic': 'Fel: {code}',
 };

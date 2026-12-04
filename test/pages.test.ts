@@ -14,7 +14,7 @@ import {
 import { SIM_FIELDS } from '../src/dev/sim.ts';
 import { easeAttitude, EASE_MS, horizonTransform, settled } from '../src/lib/horizon.ts';
 import { extraParams } from '../src/dev/extraParams.ts';
-import { currentNumber, fnSection, isValidDraft } from '../src/lib/model.ts';
+import { anyDirty, currentNumber, fnSection, isValidDraft } from '../src/lib/model.ts';
 import { fixtureInfo, fixtureParams } from './sim.ts';
 
 const info = fixtureInfo;
@@ -104,6 +104,23 @@ test('previews read the form: valid drafts, else the board value; negatives allo
   assert.equal(currentNumber(p, { 'imu.level.pitch': '-150' }), -150);
   assert.equal(currentNumber(p, { 'imu.level.pitch': '12x' }), 0);
   assert.equal(isValidDraft(p, '-150'), true);
+});
+
+test('a negative draft is valid only where the board allows negatives (min < 0)', () => {
+  const trim = extraParams(8).find((x) => x.name === 'imu.level.pitch')!;
+  const min = params.find((x) => x.name === 'out1.min')!;
+  assert.ok(trim.min! < 0 && min.min! >= 0);
+  assert.equal(isValidDraft(trim, '-5'), true);
+  assert.equal(isValidDraft(min, '-5'), false);
+  assert.equal(isValidDraft(min, '1500'), true);
+  assert.equal(currentNumber(min, { 'out1.min': '-5' }), Number(min.value)); // previews ignore it
+});
+
+test('anyDirty: only edits that differ from the board count', () => {
+  const min = params.find((x) => x.name === 'out1.min')!;
+  assert.equal(anyDirty([min, undefined], {}), false);
+  assert.equal(anyDirty([min], { 'out1.min': String(min.value) }), false);
+  assert.equal(anyDirty([undefined, min], { 'out1.min': '1234' }), true);
 });
 
 test('Failsafe gets a page once the firmware has out<N>.fs (helm#66)', () => {

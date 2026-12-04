@@ -115,8 +115,19 @@ export function hasRange(param: Param): boolean {
 
 // ---- drafts: what the user typed, kept as form text until written ----
 
+// A whole number; negative only where the board's minimum is (imu.* trims,
+// helm#75). Anything else the board would refuse on write.
 export function isValidDraft(param: Param, raw: string): boolean {
-  return param.kind === 'number' ? /^-?\d+$/.test(raw.trim()) : true; // imu.* trims go negative
+  if (param.kind !== 'number') return true;
+  const negativeOk = param.min != null && param.min < 0;
+  return (negativeOk ? /^-?\d+$/ : /^\d+$/).test(raw.trim());
+}
+
+// Whether any of `params` holds an unsaved edit. A row that hides fields (a
+// slot switched off, failsafe not "set value") still shows them while one
+// does, so an edit that would be written is never out of sight.
+export function anyDirty(params: (Param | undefined)[], drafts: Record<string, string>): boolean {
+  return params.some((p) => p !== undefined && isDirty(p, drafts[p.name]));
 }
 
 // What the form holds for a param right now: the draft if it's a valid

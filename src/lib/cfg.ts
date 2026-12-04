@@ -13,7 +13,7 @@ const TIMEOUT_MS = { info: 2000, params: 5000, set: 5000, short: 2000, action: 6
 // never answer a request, so they bypass the request/response pairing.
 export const STREAM_TYPES: ReadonlySet<string> = new Set(['rc', 'out', 'telem']);
 
-export type CfgErrorCode = 'timeout' | 'closed' | 'unknown_command' | 'bad_reply' | 'proto';
+export type CfgErrorCode = 'timeout' | 'closed' | 'unknown_command' | 'bad_reply' | 'proto' | 'stream_rejected';
 
 export class CfgError extends Error {
   readonly code: CfgErrorCode;
@@ -49,7 +49,7 @@ export function parseLine(line: string): CfgMessage | null {
 }
 
 // Wire encoding for `cfg set`: ports are a letter or "none", everything else
-// a non-negative integer.
+// an integer (negative only where the param's min is, helm#75).
 export function encodeValue(param: Pick<Param, 'kind'>, value: ParamValue | boolean): string {
   if (param.kind === 'port') return String(value);
   if (param.kind === 'bool') return value && value !== '0' ? '1' : '0';

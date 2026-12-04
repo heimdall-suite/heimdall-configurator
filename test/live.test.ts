@@ -246,3 +246,51 @@ test('session: a page can ask for another rate per group', async () => {
   assert.deepEqual(board.rates, { rc: 25, telem: 10 });
   await session.stop();
 });
+
+// A client whose replies the test controls.
+function stubClient(over: Partial<Record<'stream' | 'ping', (...a: never[]) => Promise<unknown>>> = {}) {
+  const calls: string[] = [];
+  const client = {
+    onStream: null,
+    mode: async () => void calls.push('mode'),
+    fields: async () => (calls.push('fields'), []),
+    stream: async (groups: string[], hz: number) => {
+      calls.push(`stream ${groups.join(',')} ${hz}`);
+      return { t: 'stream', status: 'ok' };
+    },
+    streamOff: async () => (calls.push('off'), { t: 'stream', status: 'ok' }),
+    ping: async () => void calls.push('ping'),
+    ...over,
+  };
+  return { client: client as unknown as CfgClient, calls };
+}
+
+test('session: pings wait for the last one, so they cannot pile up on a silent board', async () => {
+  let answer: (() => void) | null = null;
+  const { client, calls } = stubClient({
+    ping: () => (calls.push('ping'), new Promise<void>((r) => (answer = r))),
+  });
+  let tick: (() => void) | null = null;
+  const session = new LiveSession(client, {
+    groups: ['rc'],
+    onChange: () => {},
+    setInterval: (fn) => ((tick = fn), 1),
+    clearInterval: () => {},
+  });
+  await session.start();
+  for (let i = 0; i < 4; i++) tick!(); // four seconds, no answer
+  assert.equal(calls.filter((c) => c === 'ping').length, 1);
+  answer!();
+  await settle();
+  tick!();
+  assert.equal(calls.filter((c) => c === 'ping').length, 2);
+  await session.stop();
+});
+
+test('session: a refused stream fails start, so the page can say so', async () => {
+  const { client } = stubClient({
+    stream: async () => ({ t: 'stream', status: 'rejected', code: 'unknown_group', group: 'rc' }),
+  });
+  const session = new LiveSession(client, { groups: ['rc'], onChange: () => {}, ...noTimers });
+  await assert.rejects(session.start(), (e: unknown) => e instanceof CfgError && e.code === 'stream_rejected');
+});
