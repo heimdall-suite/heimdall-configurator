@@ -36,6 +36,9 @@ export const SIM_FIELDS: LiveField[] = [
       [2, 'ACTIVE'],
     ],
   },
+  // helm#49: null until the estimate has settled.
+  { t: 'field', name: 'att.pitch', group: 'attitude', unit: 'deg', dp: 1 },
+  { t: 'field', name: 'att.roll', group: 'attitude', unit: 'deg', dp: 1 },
   { t: 'field', name: 'sys.up', group: 'sys', unit: 's' },
 ];
 
@@ -220,6 +223,9 @@ export class SimBoard implements Connectable {
       'temp.imu': 37.4,
       'temp.baro': null, // a FAILED chip
       'pitch.mode': this.rx !== 'ok' ? 0 : mode < 600 ? 0 : mode < 1400 ? 1 : 2, // forced Off in failsafe
+      // A boat on a swell: slow pitch, a bigger, slower roll. Settles after 2 s.
+      'att.pitch': t < 2 ? null : 3 + 4 * Math.sin(t / 1.7) + 1.5 * Math.sin(t * 1.3),
+      'att.roll': t < 2 ? null : 9 * Math.sin(t / 2.9) + 2 * Math.sin(t * 0.9),
       'sys.up': Math.floor(t),
     };
     // Only what the catalogue lists, like the firmware.

@@ -21,7 +21,9 @@ outputs with a response preview, PID; Failsafe has every output's
 transmitter off and watch the outputs), each with its settings and, below
 them, what the board reports live for that area: receiver channels,
 output pulses, and telemetry/diagnostics cards (battery, GPS, temperatures,
-...) built from the board's own field catalogue. The live parts need firmware
+...) built from the board's own field catalogue. Sensors has an artificial
+horizon from the attitude estimator (helm#49), next to its `att.*`
+settings. The live parts need firmware
 that can stream
 ([heimdall-helm#71](https://github.com/heimdall-suite/heimdall-helm/issues/71),
 not written yet), so for now they run against the simulated board.

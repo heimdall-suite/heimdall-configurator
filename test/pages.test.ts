@@ -7,9 +7,11 @@ import {
   pageOfParam,
   pageRates,
   pageStream,
+  settingsGroupOf,
   visiblePages,
 } from '../src/lib/pages.ts';
 import { SIM_FIELDS } from '../src/dev/sim.ts';
+import { horizonTransform } from '../src/lib/horizon.ts';
 import { extraParams } from '../src/dev/extraParams.ts';
 import { currentNumber, fnSection, isValidDraft } from '../src/lib/model.ts';
 import { fixtureInfo, fixtureParams } from './sim.ts';
@@ -38,7 +40,7 @@ test('live field groups sit with the settings of the same name, the rest on Tele
   assert.equal(pageOfFieldGroup('pitch'), 'fn-pitch');
   assert.equal(pageOfFieldGroup('gps'), 'sensors');
   assert.equal(pageOfFieldGroup('battery'), 'telemetry');
-  assert.equal(pageOfFieldGroup('att'), 'telemetry'); // unknown to this build
+  assert.equal(pageOfFieldGroup('wind'), 'telemetry'); // unknown to this build
   assert.deepEqual(
     pageFieldGroups('telemetry', SIM_FIELDS).map((g) => g.id),
     ['battery', 'baro', 'temp', 'sys'],
@@ -105,4 +107,19 @@ test('Failsafe gets a page once the firmware has out<N>.fs (helm#66)', () => {
   const pages = visiblePages(info, [...params, ...extraParams(8)], []);
   assert.deepEqual(pages.slice(0, 4), ['receiver', 'outputs', 'fn-pitch', 'failsafe']);
   assert.deepEqual(pageStream('failsafe', live.stream), ['rc', 'out', 'telem']);
+});
+
+test('attitude sits on Sensors with the att.* settings, at 10 Hz for the horizon', () => {
+  assert.equal(pageOfParam('att.tau'), 'sensors');
+  assert.equal(pageOfFieldGroup('attitude'), 'sensors');
+  assert.equal(settingsGroupOf('attitude'), 'att');
+  assert.equal(settingsGroupOf('gps'), 'gps');
+  assert.deepEqual(pageRates('sensors'), { telem: 10 });
+  assert.ok(!pageFieldGroups('telemetry', SIM_FIELDS).some((g) => g.id === 'attitude'));
+});
+
+test('horizon: rolls against the boat, drops as the bow comes up, clamps pitch', () => {
+  assert.equal(horizonTransform(0, 0), 'rotate(0deg) translateY(0px)');
+  assert.equal(horizonTransform(10, 15), 'rotate(-15deg) translateY(20px)');
+  assert.equal(horizonTransform(-90, -5), 'rotate(5deg) translateY(-120px)');
 });

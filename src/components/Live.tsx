@@ -37,23 +37,6 @@ export function OutputsLive({ info, board, live }: { info: BoardInfo; board: Boa
   return <OutputsLiveCard info={info} board={board} data={live.data} stale={isStale(live.data, 'out', live.now)} />;
 }
 
-export function FieldCards({ groups, live }: { groups: FieldGroup[]; live: Live }) {
-  if (groups.length === 0) return null;
-  const stale = isStale(live.data, 'telem', live.now);
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {groups.map((g) => (
-        <FieldCard key={g.id} group={g} values={live.data.telem} stale={stale} marked={false} />
-      ))}
-    </div>
-  );
-}
-
-// One group's live card beside the settings of the same name: "GPS (live)".
-export function SettingsFieldCard({ group, live }: { group: FieldGroup; live: Live }) {
-  return <FieldCard group={group} values={live.data.telem} stale={isStale(live.data, 'telem', live.now)} marked />;
-}
-
 export function LiveCard({
   id,
   title,
@@ -256,7 +239,9 @@ function OutputsLiveCard({
   );
 }
 
-function FieldCard({
+// One field group as a list. `marked`: beside settings of the same name,
+// so titled as their live side: "GPS (live)".
+export function FieldCard({
   group,
   values,
   stale,

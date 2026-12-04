@@ -12,7 +12,7 @@ const UINT32_MAX = 4294967295;
 
 // Display order of groups. Params with an unknown prefix land in `other`,
 // so new firmware params show up without a configurator update.
-export const GROUP_ORDER = ['servo', 'pitch', 'input', 'telemetry', 'gps', 'mag', 'imu', 'other'] as const;
+export const GROUP_ORDER = ['servo', 'pitch', 'input', 'telemetry', 'gps', 'mag', 'imu', 'att', 'other'] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 export function groupOf(name: string): GroupId | 'outputs' {

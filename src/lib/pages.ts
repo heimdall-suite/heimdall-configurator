@@ -23,7 +23,7 @@ const AREAS: readonly PageDef[] = [
   { id: 'receiver', params: ['input'], stream: ['rc'] },
   { id: 'outputs', params: ['servo'], outputs: true, stream: ['out'] },
   { id: 'failsafe', params: [], failsafe: true, stream: ['rc', 'out'] }, // the test needs both
-  { id: 'sensors', params: ['gps', 'mag', 'imu'], stream: [] },
+  { id: 'sensors', params: ['gps', 'mag', 'imu', 'att'], stream: [] },
   { id: 'telemetry', params: ['telemetry'], stream: [] },
   { id: 'other', params: ['other'], stream: [] },
 ];
@@ -57,9 +57,15 @@ export function pageOfParam(name: string): PageId {
   return allPages().find((p) => p.params.includes(g))?.id ?? 'other';
 }
 
+// The settings group a live field group belongs with, where the names
+// differ: the firmware streams `attitude`, its settings are `att.*`.
+const FIELD_SETTINGS: Record<string, string> = { attitude: 'att' };
+export const settingsGroupOf = (group: string): string => FIELD_SETTINGS[group] ?? group;
+
 // Which page shows a live field group.
 export function pageOfFieldGroup(group: string): PageId {
-  return allPages().find((p) => p.params.includes(group))?.id ?? 'telemetry';
+  const settings = settingsGroupOf(group);
+  return allPages().find((p) => p.params.includes(settings))?.id ?? 'telemetry';
 }
 
 export function pageFieldGroups(page: PageId, fields: LiveField[]): FieldGroup[] {
@@ -75,9 +81,10 @@ export function pageStream(page: PageId, offered: string[] = []): string[] {
 
 // Rates other than the defaults (live.ts RATES). A function page checks the
 // mode switch against the board's reported mode, which comes with telem:
-// 10 Hz keeps that within ~100 ms of the channel bars.
+// 10 Hz keeps that within ~100 ms of the channel bars. Sensors has the
+// horizon, which needs 10 Hz to move smoothly.
 export function pageRates(page: PageId): Record<string, number> {
-  return fnOfPage(page) ? { telem: 10 } : {};
+  return fnOfPage(page) || page === 'sensors' ? { telem: 10 } : {};
 }
 
 // Pages with something on them for this board, in nav order. Before the

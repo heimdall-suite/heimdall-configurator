@@ -204,7 +204,7 @@ test('groupFields keeps the board order', () => {
   const g = groupFields(SIM_FIELDS);
   assert.deepEqual(
     g.map((x) => x.id),
-    ['battery', 'gps', 'baro', 'temp', 'pitch', 'sys'],
+    ['battery', 'gps', 'baro', 'temp', 'pitch', 'attitude', 'sys'],
   );
   assert.deepEqual(
     g[0].fields.map((f) => f.name),

@@ -9,6 +9,7 @@ import {
   isPageId,
   pageDef,
   pageFieldGroups,
+  settingsGroupOf,
   pageRates,
   pageStream,
   visiblePages,
@@ -22,7 +23,8 @@ import { Button } from './components/ui/button.tsx';
 import { Checkbox, NativeSelect } from './components/ui/form.tsx';
 import { Alert } from './components/ui/misc.tsx';
 import { GroupCard, OutputsCard } from './components/Sections.tsx';
-import { FieldCards, OutputsLive, ReceiverLive, SettingsFieldCard } from './components/Live.tsx';
+import { OutputsLive, ReceiverLive } from './components/Live.tsx';
+import { LiveGroupCard, LiveGroupGrid } from './components/LiveGroup.tsx';
 import { FunctionPage } from './components/FunctionPage.tsx';
 import { FailsafePage } from './components/FailsafePage.tsx';
 import { pageLabel } from './components/labels.ts';
@@ -206,9 +208,9 @@ function Page({ page, board, live, showHidden }: { page: PageId; board: Board; l
       {live.error && <Alert variant="destructive">{i18n.t(live.error)}</Alert>}
       {def.outputs && <OutputsCard info={info} board={board} />}
       {groups.map((g) => {
-        const fg = fieldGroups.find((x) => x.id === g.id);
+        const fg = fieldGroups.find((x) => settingsGroupOf(x.id) === g.id);
         const beside = fg ? (
-          <SettingsFieldCard group={fg} live={live} />
+          <LiveGroupCard group={fg} live={live} marked />
         ) : g.id === rcBeside ? (
           <ReceiverLive board={board} live={live} />
         ) : null;
@@ -216,13 +218,14 @@ function Page({ page, board, live, showHidden }: { page: PageId; board: Board; l
         return (
           <div key={g.id} className="grid items-start gap-4 lg:grid-cols-2">
             <GroupCard group={g} board={board} />
-            {beside}
+            {/* Stays in view while long settings scroll past. */}
+            <div className="lg:sticky lg:top-4">{beside}</div>
           </div>
         );
       })}
       {rc && !rcBeside && <ReceiverLive board={board} live={live} />}
       {def.stream.includes('out') && offered.has('out') && <OutputsLive info={info} board={board} live={live} />}
-      <FieldCards groups={fieldGroups.filter((x) => !groups.some((g) => g.id === x.id))} live={live} />
+      <LiveGroupGrid groups={fieldGroups.filter((x) => !groups.some((g) => g.id === settingsGroupOf(x.id)))} live={live} />
     </>
   );
 }

@@ -70,6 +70,13 @@ export function extraParams(servos: number): Param[] {
       param({ name: `imu.level.${a}`, kind: 'number', value: 0, min: -3000, max: 3000, unit: 'cdeg', apply: 'reboot' }),
     ),
     param({ name: 'imu.calibrated', kind: 'bool', value: 0, apply: 'reboot' }),
+    // helm#49, lib/params/params.c.
+    param({ name: 'att.tau', kind: 'number', value: 5000, min: 100, max: 60000, unit: 'ms', apply: 'live' }),
+    param({ name: 'att.lowpass', kind: 'number', value: 40, min: 1, max: 500, unit: 'Hz', apply: 'live' }),
+    param({ name: 'att.accel.full', kind: 'number', value: 100, min: 0, max: 2000, unit: 'mg', apply: 'live' }),
+    param({ name: 'att.accel.zero', kind: 'number', value: 300, min: 0, max: 2000, unit: 'mg', apply: 'live' }),
+    param({ name: 'att.turn.full', kind: 'number', value: 5, min: 0, max: 1000, unit: 'dps', apply: 'live' }),
+    param({ name: 'att.turn.zero', kind: 'number', value: 30, min: 0, max: 1000, unit: 'dps', apply: 'live' }),
   );
   return out;
 }
