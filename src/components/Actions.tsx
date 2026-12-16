@@ -14,7 +14,7 @@ const key = (id: string, part: string) => `action.${id}.${part}`;
 export function ActionCard({ id, board }: { id: string; board: Board }) {
   const i18n = useI18n();
   const running = board.acting === id;
-  const busy = board.acting !== null || board.writing || board.status !== 'connected';
+  const busy = board.acting !== null || board.writing || board.saving !== null || board.status !== 'connected';
   const reply = board.actionReplies[id];
   // Calibrated already? The board says so in a param named like the target.
   const done = board.params.find((p) => p.name === `${id.split('.')[0]}.calibrated`);

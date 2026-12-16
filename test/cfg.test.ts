@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CfgClient, CfgError, LineSplitter, encodeValue, parseLine } from '../src/lib/cfg.ts';
+import { CfgClient, CfgError, LineSplitter, SUPPORTED_PROTO, encodeValue, parseLine } from '../src/lib/cfg.ts';
 import { SimBoard, fixtureParams } from './sim.ts';
 
 test('LineSplitter keeps a partial line until its newline arrives', () => {
@@ -31,7 +31,8 @@ test('info and params round-trip through echo and 64-byte chunks', async () => {
   const client = new CfgClient(board);
   const info = await client.info();
   assert.equal(info.board, 'matek_h743');
-  assert.equal(info.proto, 1);
+  assert.equal(info.proto, SUPPORTED_PROTO);
+  assert.equal(info.unsaved, false);
   const params = await client.params();
   assert.equal(params.length, fixtureParams.length);
   assert.equal(params.length, 47);

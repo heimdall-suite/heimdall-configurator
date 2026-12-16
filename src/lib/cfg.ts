@@ -1,13 +1,27 @@
 // Client for heimdall-helm's machine interface (`cfg`).
 // The transport only moves text; this turns it into request/response calls,
 // one request in flight at a time (the board's CLI is single-threaded anyway).
-import type { ActionReply, BoardInfo, CfgMessage, LiveField, Param, ParamValue, SetReply, StreamReply, Transport } from './types.ts';
+import type {
+  ActionReply,
+  BoardInfo,
+  CfgMessage,
+  LiveField,
+  Param,
+  ParamValue,
+  SaveReply,
+  SetReply,
+  StreamReply,
+  Transport,
+} from './types.ts';
 
-export const SUPPORTED_PROTO = 1;
+// 2: `cfg set` no longer saves; `cfg save` / `cfg revert`, and `unsaved` in
+// the replies (helm#149). A protocol 1 board saves on every set; this
+// client would never save there, nor offer to, so it refuses those.
+export const SUPPORTED_PROTO = 2;
 
-// A `cfg set` erases a flash page before it replies (a few hundred ms on
-// matek_h743), so writes get a generous limit.
-const TIMEOUT_MS = { info: 2000, params: 5000, set: 5000, short: 2000, action: 6000 }; // action: calibrate blocks ~2-3 s
+// `cfg save` erases and writes flash before it replies (about a second on
+// matek_h743), so it gets a generous limit, as does calibrate (~2-3 s).
+const TIMEOUT_MS = { info: 2000, params: 5000, set: 2000, save: 5000, short: 2000, action: 6000 };
 
 // Line types the board pushes unasked while a stream runs (helm#71). They
 // never answer a request, so they bypass the request/response pairing.
@@ -105,6 +119,23 @@ export class CfgClient {
     );
   }
 
+  // Writes every pending change to flash, whoever made it (helm#149).
+  // `flash_write` and `busy` are replies, not exceptions.
+  save(): Promise<SaveReply> {
+    return this.#saveCommand('save');
+  }
+
+  // Drops every pending change: the board's values go back to the saved ones.
+  revert(): Promise<SaveReply> {
+    return this.#saveCommand('revert');
+  }
+
+  #saveCommand(verb: 'save' | 'revert'): Promise<SaveReply> {
+    return this.#request(`cfg ${verb}`, TIMEOUT_MS.save, (msg) =>
+      msg.t === verb ? { done: msg as unknown as SaveReply } : undefined,
+    );
+  }
+
   // ---- live data (helm#71) ----
 
   // Machine mode for this session: no echo, no prompt, so stream lines never
@@ -162,6 +193,7 @@ export class CfgClient {
   }
 
   // Fire and forget: the board resets ~100 ms later and never replies in JSON.
+  // While anything is unsaved it refuses, in plain text (helm#149): save first.
   reboot(): Promise<void> {
     return this.#enqueue(() => this.#transport.write('reboot\n'));
   }

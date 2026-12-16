@@ -1,4 +1,4 @@
-// Shapes of heimdall-helm's `cfg` replies (proto 1).
+// Shapes of heimdall-helm's `cfg` replies (proto 2: set, then save, helm#149).
 // Source of truth: heimdall-helm/.docs/cli.md -> "Machine interface (`cfg`)".
 
 export type ParamKind = 'number' | 'bool' | 'enum' | 'port';
@@ -37,6 +37,7 @@ export interface BoardInfo {
   slots: SlotInfo[];
   stream?: string[]; // groups this build can stream (helm#71); absent on older firmware
   actions?: string[]; // `<target>.<action>` it can run as `cfg <target> <action>` (helm#135)
+  unsaved?: boolean; // some setting is set but not saved, by any writer (helm#149)
 }
 
 // ---- live data (helm#71: `cfg fields`, `cfg stream`) ----
@@ -87,16 +88,28 @@ export interface SetReply {
   code?: string;
   min?: number;
   max?: number;
-  value?: ParamValue; // what the board stores now (unchanged on failure)
+  value?: ParamValue; // what is set now (unchanged on failure)
+  unsaved?: boolean; // as in BoardInfo, after this set
+}
+
+// `cfg save` / `cfg revert` (helm#149). `code` when not ok: flash_write
+// (save only: the changes stay unsaved) or busy (another save or revert ran).
+export interface SaveReply {
+  t: 'save' | 'revert';
+  status: ReplyStatus;
+  code?: string;
+  unsaved?: boolean;
 }
 
 // `cfg imu calibrate`'s reply (helm#135). `code` when not ok: moving or
-// tilted (rejected: try again), no_data, bad_reading or not_saved (failed).
+// tilted (rejected: try again), no_data, bad_reading or not_saved (failed:
+// a save was running, nothing set). An ok result is set, not saved (helm#149).
 export interface ActionReply {
   t: string;
   target: string;
   status: ReplyStatus;
   code?: string;
+  unsaved?: boolean;
 }
 
 export interface CfgMessage {
