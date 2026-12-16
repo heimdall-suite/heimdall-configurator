@@ -67,13 +67,15 @@ export function App() {
     void board.connectSim();
   }, []);
 
-  // Warn before leaving with unsaved edits.
+  // Warn before leaving with edits not applied, or applied but not saved
+  // (the board keeps those until it reboots, but they're easy to forget).
+  const leaveWarning = board.dirtyCount > 0 || board.unsaved;
   useEffect(() => {
-    if (board.dirtyCount === 0) return;
+    if (!leaveWarning) return;
     const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', onUnload);
     return () => window.removeEventListener('beforeunload', onUnload);
-  }, [board.dirtyCount]);
+  }, [leaveWarning]);
 
   return (
     // A flex column, so the sticky action bar sits at the bottom of a short page
@@ -276,7 +278,7 @@ function Header({ board, supported }: { board: Board; supported: boolean }) {
           )}
           <Button
             variant={connected ? 'outline' : 'default'}
-            disabled={!supported || busy || board.writing}
+            disabled={!supported || busy || board.writing || board.saving !== null}
             onClick={() => void (connected ? board.disconnect() : board.connect())}
           >
             {i18n.t(board.status === 'connecting' ? 'conn.connecting' : connected ? 'conn.disconnect' : 'conn.connect')}
@@ -315,13 +317,14 @@ function Notices({ board }: { board: Board }) {
         <Alert variant="warning">
           <span>{i18n.t(rebooting ? 'reboot.rebooting' : 'reboot.needed')}</span>
           {!rebooting && (
+            // The board won't reboot with anything unsaved, so this saves first.
             <Button
               size="sm"
-              disabled={board.writing || board.acting !== null || board.dirtyCount > 0}
+              disabled={board.writing || board.acting !== null || board.saving !== null || board.dirtyCount > 0}
               title={board.dirtyCount > 0 ? i18n.t('reboot.blocked') : undefined}
               onClick={() => void board.reboot()}
             >
-              {i18n.t('reboot.button')}
+              {i18n.t(board.unsaved ? 'reboot.save_button' : 'reboot.button')}
             </Button>
           )}
         </Alert>
@@ -337,12 +340,38 @@ function ActionBar({ board, live }: { board: Board; live: Live }) {
     n === 0 ? i18n.t('changes.none') : n === 1 ? i18n.t('changes.count.one') : i18n.t('changes.count', { n });
   // Not during an action: calibration rewrites imu.* on the board, and a
   // write of an older edit behind it would undo that.
-  const busy = board.writing || board.acting !== null || board.status !== 'connected';
+  const busy = board.writing || board.acting !== null || board.saving !== null || board.status !== 'connected';
   return (
     <footer className="sticky bottom-0 border-t bg-card/95 backdrop-blur">
       <div className="mx-auto max-w-6xl px-4">
         <StatusBar board={board} live={live} />
       </div>
+      {/* The board's own pending changes (helm#149): applied, from here, the
+          CLI or a radio, and lost at a reboot unless saved. */}
+      {board.unsaved && (
+        <div className="border-t bg-warning/15">
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-2 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-sm" aria-live="polite">
+              {i18n.t('save.pending')}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1 sm:flex-none"
+                disabled={busy}
+                title={i18n.t('save.discard.title')}
+                onClick={() => void board.discard()}
+              >
+                {i18n.t(board.saving === 'revert' ? 'save.discarding' : 'save.discard')}
+              </Button>
+              <Button size="sm" className="flex-1 sm:flex-none" disabled={busy} onClick={() => void board.save()}>
+                {i18n.t(board.saving === 'save' ? 'save.saving' : 'save.button')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-sm text-muted-foreground" aria-live="polite">
           {label}

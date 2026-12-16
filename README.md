@@ -32,7 +32,9 @@ not written yet), so for now they run against the simulated board.
 
 It talks to helm's machine interface, `cfg`
 ([heimdall-helm `.docs/cli.md`](https://github.com/heimdall-suite/heimdall-helm/blob/main/.docs/cli.md#machine-interface-cfg)),
-protocol version 1.
+protocol version 2 (set, then save:
+[heimdall-helm#149](https://github.com/heimdall-suite/heimdall-helm/issues/149)).
+Boards on protocol 1 firmware are refused; update their firmware.
 
 ## Design
 
@@ -43,8 +45,11 @@ protocol version 1.
   lists each value's group, unit and decimals, and the pages lay out whatever
   the board lists: a group named like a settings group (`gps`) goes on that
   page, the rest on Telemetry. Only the page on screen streams.
-- **Writes are explicit** (a "Write to board" button), because every write
-  erases a flash page on the board.
+- **Apply, then Save.** Apply sends the form's edits (`cfg set`): the board
+  uses them at once but keeps them only in RAM. Save (`cfg save`) writes every
+  pending change to flash, also ones made from a radio or the CLI; Discard
+  (`cfg revert`) drops them. The board reports `unsaved` in its replies, and
+  refuses to reboot while anything is unsaved, so Reboot saves first.
 - **i18n by code.** The board sends English names and short codes (`range`,
   `port_claimed`, ...); the UI translates them. Catalogs are in `src/i18n/`;
   the compiler makes every locale define every English key.

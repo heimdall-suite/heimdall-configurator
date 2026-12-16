@@ -10,7 +10,7 @@ import { fixtureParams } from './sim.ts';
 // plus the client-side transport errors.
 const CODES = [
   'range', 'order', 'bool', 'choice', 'format', 'port_missing', 'port_claimed',
-  'unknown_param', 'unknown_command', 'flash_write', 'timeout', 'closed', 'bad_reply',
+  'unknown_param', 'unknown_command', 'flash_write', 'busy', 'timeout', 'closed', 'bad_reply',
 ];
 
 test('every catalog has exactly the English keys', () => {

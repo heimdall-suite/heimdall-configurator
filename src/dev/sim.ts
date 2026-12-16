@@ -1,7 +1,9 @@
 // A simulated helm board, for tests and for `npm run dev` without hardware.
 // Answers `cfg` like the firmware: validates `cfg set` like heimdall-helm
 // lib/params, echoes input like the shell (until `cfg mode`), and delivers
-// output in 64-byte chunks like USB packets.
+// output in 64-byte chunks like USB packets. Set then save (helm#149):
+// `cfg set` and calibrate change RAM only, `cfg save` keeps them, `cfg
+// revert` drops them, and `reboot` is refused while anything is unsaved.
 //
 // Live data follows the helm#71 proposal (rc/out/telem groups, `cfg fields`,
 // keepalive). The firmware isn't written yet: `SIM_FIELDS` and the stream
@@ -9,7 +11,7 @@
 // .docs/cli.md once it lands.
 import { LineSplitter } from '../lib/cfg.ts';
 import { srcName } from '../lib/model.ts';
-import type { BoardInfo, Connectable, LiveField, Param, SetReply, StreamReply } from '../lib/types.ts';
+import type { BoardInfo, Connectable, LiveField, Param, ParamValue, SaveReply, SetReply, StreamReply } from '../lib/types.ts';
 
 export const SIM_FIELDS: LiveField[] = [
   { t: 'field', name: 'batt.v', group: 'battery', unit: 'V', dp: 2 },
@@ -78,11 +80,22 @@ export class SimBoard implements Connectable {
   #timer: ReturnType<typeof setInterval> | null = null;
   #realtime: boolean;
 
+  // What flash holds, and whether RAM has changes it doesn't (helm#149).
+  // Like the firmware, the flag is set by any successful set, even to the
+  // value already saved; tests set it to fake a change from the radio.
+  saved: Map<string, ParamValue>;
+  unsaved = false;
+  // What the next `cfg save` answers; tests set it.
+  saveResult: 'ok' | 'flash_write' | 'busy' = 'ok';
+  rebooted = 0; // reboots that happened, not refused ones
+
   constructor(info: BoardInfo, params: Param[], { live = false, realtime = false }: SimOptions = {}) {
     this.info = structuredClone(info);
     this.params = structuredClone(params);
+    this.info.proto = 2;
     if (live) this.info.stream = [...GROUPS];
     this.#realtime = realtime;
+    this.saved = new Map(this.params.map((p) => [p.name, p.value]));
   }
 
   get(name: string): Param {
@@ -267,12 +280,14 @@ export class SimBoard implements Connectable {
     }
     this.#lastCmd = this.now();
     const live = this.info.stream !== undefined;
-    if (sub === 'info') return this.#json(this.info);
+    if (sub === 'info') return this.#json({ ...this.info, unsaved: this.unsaved });
     if (sub === 'params') {
       for (const p of this.params) this.#json(p);
       return this.#json({ t: 'end', n: this.params.length });
     }
-    if (sub === 'set') return this.#json(this.#set(name ?? '', value ?? ''));
+    if (sub === 'set') return this.#json({ ...this.#set(name ?? '', value ?? ''), unsaved: this.unsaved });
+    if (sub === 'save' && name === undefined) return this.#json(this.#save());
+    if (sub === 'revert' && name === undefined) return this.#json(this.#revert());
     if (live && sub === 'mode') {
       this.machineMode = true;
       return this.#json({ t: 'mode', status: 'ok' });
@@ -288,10 +303,25 @@ export class SimBoard implements Connectable {
   }
 
   // What the next `cfg imu calibrate` answers; tests and the dev page set it.
-  calibrateResult: 'ok' | 'moving' | 'tilted' | 'no_data' = 'ok';
+  calibrateResult: 'ok' | 'moving' | 'tilted' | 'no_data' | 'not_saved' = 'ok';
 
-  // Like helm#135: blocks ~2 s (realtime only), then saves a gyro bias and
-  // the level that zeroes the attitude's built-in offset.
+  #save(): SaveReply {
+    if (this.saveResult !== 'ok') {
+      return { t: 'save', status: 'failed', code: this.saveResult, unsaved: this.unsaved };
+    }
+    this.saved = new Map(this.params.map((p) => [p.name, p.value]));
+    this.unsaved = false;
+    return { t: 'save', status: 'ok', unsaved: false };
+  }
+
+  #revert(): SaveReply {
+    for (const p of this.params) p.value = this.saved.get(p.name) ?? p.value;
+    this.unsaved = false;
+    return { t: 'revert', status: 'ok', unsaved: false };
+  }
+
+  // Like helm#135: blocks ~2 s (realtime only), then sets a gyro bias and
+  // the level that zeroes the attitude's built-in offset; a save keeps them.
   #calibrate() {
     const done = () => {
       const code = this.calibrateResult;
@@ -306,9 +336,10 @@ export class SimBoard implements Connectable {
         set('imu.level.pitch', ATT_OFFSET.pitch * 100);
         set('imu.level.roll', ATT_OFFSET.roll * 100);
         set('imu.calibrated', 1);
+        this.unsaved = true;
       }
-      const status = code === 'ok' ? 'ok' : code === 'no_data' ? 'failed' : 'rejected';
-      this.#json({ t: 'calibrate', target: 'imu', status, ...(code === 'ok' ? {} : { code }) });
+      const status = code === 'ok' ? 'ok' : code === 'no_data' || code === 'not_saved' ? 'failed' : 'rejected';
+      this.#json({ t: 'calibrate', target: 'imu', status, ...(code === 'ok' ? {} : { code }), unsaved: this.unsaved });
       this.#lastCmd = this.now();
       this.#flush();
     };
@@ -338,7 +369,13 @@ export class SimBoard implements Connectable {
 
   // Back after a moment with streams off and the shell in human mode, like
   // afroflight32 (its USB-serial chip stays connected through a reset).
+  // Refused, in plain text, while anything is unsaved (helm#149).
   #reboot() {
+    if (this.unsaved) {
+      this.#out += 'unsaved changes: param save keeps them, param revert drops them; then reboot\r\n';
+      return;
+    }
+    this.rebooted++;
     this.rates = {};
     this.#due = {};
     this.machineMode = false;
@@ -368,6 +405,7 @@ export class SimBoard implements Connectable {
         return reject('port_claimed');
       }
       p.value = raw;
+      this.unsaved = true;
       return { t: 'set', name, status: 'ok', value: p.value };
     }
     if (!/^-?\d+$/.test(raw)) return reject('format');
@@ -381,6 +419,7 @@ export class SimBoard implements Connectable {
       if (!(at('min') <= at('center') && at('center') <= at('max'))) return reject('order');
     }
     p.value = v;
+    this.unsaved = true;
     return { t: 'set', name, status: 'ok', value: v };
   }
 }
