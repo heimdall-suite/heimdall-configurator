@@ -7,7 +7,9 @@
 // a radio), not only this app.
 import { useRef, useState } from 'react';
 import { CfgClient, CfgError, SUPPORTED_PROTO } from '@/lib/cfg.ts';
+import { benchBoardUrl, type BenchToken } from '@/lib/bench.ts';
 import { WebSerialTransport } from '@/lib/serial.ts';
+import { WebSocketTransport } from '@/lib/websocket.ts';
 import { draftValue, isDirty, isValidDraft, needsReboot, writeEdits, type Edit } from '@/lib/model.ts';
 import type { ActionReply, BoardInfo, Connectable, Param, SaveReply, SetReply } from '@/lib/types.ts';
 import type { Args } from '@/lib/i18n.ts';
@@ -130,16 +132,25 @@ export function useBoard() {
     if (typeof reply.unsaved === 'boolean') setUnsaved(reply.unsaved);
   }
 
-  async function openTransport(transport: Connectable): Promise<boolean> {
-    setStatus('connecting');
-    setNotice(null);
+  // `quiet`: one of several tries after a reboot, so a failure leaves the
+  // screen alone; the caller says how it ended.
+  async function openTransport(transport: Connectable, { quiet = false } = {}): Promise<boolean> {
+    if (!quiet) {
+      setStatus('connecting');
+      setNotice(null);
+    }
     try {
       await transport.open();
     } catch {
+      if (quiet) return false;
       setStatus('idle');
-      setNotice({ kind: 'error', key: 'conn.open_failed' });
+      setNotice({
+        kind: 'error',
+        key: transport instanceof WebSocketTransport ? 'bench.open_failed' : 'conn.open_failed',
+      });
       return false;
     }
+    let loaded = false;
     const client = new CfgClient(transport);
     const c: Connection = { transport, client };
     conn.current = c;
@@ -150,7 +161,7 @@ export function useBoard() {
         rebootWait.current();
         return;
       }
-      if (!requested) {
+      if (!requested && (loaded || !quiet)) {
         clearBoard();
         setStatus('idle');
         setNotice({ kind: 'error', key: 'conn.lost' });
@@ -159,12 +170,17 @@ export function useBoard() {
     try {
       await transport.write('\n'); // clear anything half-typed in the shell
       applyLoaded(await load(client));
+      loaded = true;
       setStatus('connected');
       return true;
     } catch (e) {
-      clearBoard();
-      setStatus('idle');
-      setNotice(loadErrorNotice(e));
+      if (quiet) {
+        conn.current = null;
+      } else {
+        clearBoard();
+        setStatus('idle');
+        setNotice(loadErrorNotice(e));
+      }
       await transport.close();
       return false;
     }
@@ -178,6 +194,21 @@ export function useBoard() {
       return; // picker cancelled
     }
     await openTransport(new WebSerialTransport(port));
+  }
+
+  async function connectBench(url: string, token: BenchToken) {
+    await openTransport(new WebSocketTransport(benchBoardUrl(url, token)));
+  }
+
+  // The bridge drops the connection when the board leaves USB, and refuses
+  // or drops new ones until it's back.
+  async function reopenBench(url: string, timeoutMs: number): Promise<boolean> {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      await sleep(1000);
+      if (await openTransport(new WebSocketTransport(url), { quiet: true })) return true;
+    }
+    return false;
   }
 
   // `npm run dev` only: a simulated board with live data, no hardware needed.
@@ -351,7 +382,10 @@ export function useBoard() {
       await c.client.reboot();
       const portWentAway = await Promise.race([closed.then(() => true), sleep(2500).then(() => false)]);
       rebootWait.current = null;
-      if (portWentAway && usb) {
+      if (portWentAway && c.transport instanceof WebSocketTransport) {
+        conn.current = null;
+        ok = await reopenBench(c.transport.url, 20000);
+      } else if (portWentAway && usb) {
         // matek_h743: native USB re-enumerates.
         conn.current = null;
         await c.transport.close();
@@ -415,6 +449,7 @@ export function useBoard() {
     invalidCount,
     client: () => conn.current?.client ?? null,
     connect,
+    connectBench,
     connectSim,
     disconnect,
     setDraft,

@@ -23,6 +23,14 @@ const sv: Record<MessageKey, string> = {
     'Kortet använder protokollversion {proto}, men konfiguratorn stöder version {supported}. Uppdatera konfiguratorn eller firmware.',
   'conn.open_failed': 'Kunde inte öppna porten. Använder ett annat program (en terminal eller PlatformIO) den?',
 
+  'bench.title': 'Bänk, via nätverket',
+  'bench.hint': 'För ett kort på din egen bänkserver. Anslutningen tar över från allt annat som använder kortet, t.ex. en terminal.',
+  'bench.address': 'Bänkens adress',
+  'bench.board': 'Kort',
+  'bench.bad_address': 'Det är ingen giltig adress. Exempel: wss://bench.example.com',
+  'bench.insecure': 'Sidan är säker (https), så bänkens adress måste börja med wss://.',
+  'bench.open_failed': 'Kunde inte nå bänken. Kontrollera adressen, att du är på samma nätverk, att bänkservern är igång och att webbläsaren får komma åt ditt lokala nätverk.',
+
   'board.board': 'Kort',
   'board.fw': 'Firmware',
   'board.servos': 'Utgångar',

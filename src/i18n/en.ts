@@ -24,6 +24,14 @@ const en = {
     'This board speaks protocol version {proto}, but this configurator supports version {supported}. Update the configurator or the firmware.',
   'conn.open_failed': 'Couldn’t open the port. Is another program (a terminal or PlatformIO) using it?',
 
+  'bench.title': 'Bench, over the network',
+  'bench.hint': 'For a board on your own bench server. Connecting takes over from anything else using that board, such as a terminal.',
+  'bench.address': 'Bench address',
+  'bench.board': 'Board',
+  'bench.bad_address': 'That isn’t a valid address. Example: wss://bench.example.com',
+  'bench.insecure': 'This page is secure (https), so the bench address must start with wss://.',
+  'bench.open_failed': 'Couldn’t reach the bench. Check the address, that you’re on the same network, that the bench server is running, and that the browser may access your local network.',
+
   'board.board': 'Board',
   'board.fw': 'Firmware',
   'board.servos': 'Outputs',
