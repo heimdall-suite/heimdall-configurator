@@ -30,6 +30,7 @@ import { LiveGroupCard, LiveGroupGrid } from './components/LiveGroup.tsx';
 import { FunctionPage } from './components/FunctionPage.tsx';
 import { FailsafePage } from './components/FailsafePage.tsx';
 import { ActionCard } from './components/Actions.tsx';
+import { BenchCard } from './components/BenchCard.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { pageLabel } from './components/labels.ts';
 
@@ -84,10 +85,11 @@ export function App() {
       <Header board={board} supported={supported} />
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-4">
         <Notices board={board} />
-        {!supported && !board.info ? (
-          <Empty>{i18n.t('browser.unsupported')}</Empty>
-        ) : !board.info ? (
-          <Empty>{i18n.t('conn.hint')}</Empty>
+        {!board.info ? (
+          <>
+            <Empty>{i18n.t(supported ? 'conn.hint' : 'browser.unsupported')}</Empty>
+            <BenchCard board={board} />
+          </>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -278,7 +280,7 @@ function Header({ board, supported }: { board: Board; supported: boolean }) {
           )}
           <Button
             variant={connected ? 'outline' : 'default'}
-            disabled={!supported || busy || board.writing || board.saving !== null}
+            disabled={(!connected && !supported) || busy || board.writing || board.saving !== null}
             onClick={() => void (connected ? board.disconnect() : board.connect())}
           >
             {i18n.t(board.status === 'connecting' ? 'conn.connecting' : connected ? 'conn.disconnect' : 'conn.connect')}

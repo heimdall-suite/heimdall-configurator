@@ -61,11 +61,27 @@ Boards on protocol 1 firmware are refused; update their firmware.
   runs the TypeScript directly). Versions are pinned; Dependabot opens one
   grouped PR a month.
 
+## Boards on a bench server
+
+Boards can also sit on a Raspberry Pi and be reached over the network: enter
+its address on the start page and pick the board. The browser remembers both;
+no address is built in. The server side is:
+
+- `ser2net`, one TCP port per board's CLI;
+- `websockify` in front of it, with a token file naming the boards `matek`,
+  `nexus` and `naze` (the page connects to `<address>?token=<name>`);
+- a reverse proxy with a certificate the browser trusts, since an https page
+  can only open `wss://`. A plain `ws://` address works from `npm run dev`.
+
+The CLI has no password. Keep the bridge on your own network, and have the
+proxy check `Origin`, so other web sites can't reach the boards through your
+browser.
+
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/lib/` | Framework-free core: `cfg.ts` (protocol client), `serial.ts` (Web Serial), `model.ts` (grouping, drafts, write ordering), `live.ts` (stream session, live formatting), `pages.ts` (what goes on which page; function pages from `out<N>.src` functions), `i18n.ts` |
+| `src/lib/` | Framework-free core: `cfg.ts` (protocol client), `serial.ts` (Web Serial), `websocket.ts` and `bench.ts` (boards on a bench server), `model.ts` (grouping, drafts, write ordering), `live.ts` (stream session, live formatting), `pages.ts` (what goes on which page; function pages from `out<N>.src` functions), `i18n.ts` |
 | `src/hooks/` | `useBoard.ts`: connect, load, write, reboot/reconnect. `useLive.ts`: stream what the page on screen shows |
 | `src/components/` | Screens; `ui/` holds the copied shadcn components |
 | `src/dev/` | The simulated board (`sim.ts`), used by the tests and by `npm run dev`; `extraParams.ts` brings the old capture up to current helm (plus the PID gains proposed for helm#50); not in the production build |
